@@ -9,6 +9,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
+enum class AccentPreset(val label: String, val color: Color) {
+    BLUE("Azul", Color(0xFF0A84FF)),
+    EMERALD("Verde", Color(0xFF10B981)),
+    INDIGO("Índigo", Color(0xFF6366F1)),
+    CORAL("Coral", Color(0xFFF43F5E))
+}
+
 @Immutable
 data class AzPalette(
     val isDark: Boolean,
@@ -23,6 +30,7 @@ data class AzPalette(
     val textMuted: Color,
     val activeBg: Color,
     val activeText: Color,
+    val accent: Color = Color(0xFF0A84FF),
     val accentBlue: Color = Color(0xFF0A84FF),
     val accentEmerald: Color = Color(0xFF10B981),
     val accentCoral: Color = Color(0xFFFB7185),
@@ -32,7 +40,7 @@ data class AzPalette(
 
 val DarkAzPalette = AzPalette(
     isDark = true,
-    background = Color(0xFF000000),
+    background = Color(0xFF05060A),
     surface = Color(0xFF111216),
     surfaceElevated = Color(0xFF181A20),
     glassFill = Color(0x18FFFFFF),
@@ -47,7 +55,7 @@ val DarkAzPalette = AzPalette(
 
 val LightAzPalette = AzPalette(
     isDark = false,
-    background = Color(0xFFF2F3F7),
+    background = Color(0xFFF3F4F8),
     surface = Color(0xFFFFFFFF),
     surfaceElevated = Color(0xFFE9EBF2),
     glassFill = Color(0xB8FFFFFF),
@@ -69,6 +77,7 @@ object ConvxColors {
     val AccentAmber = Color(0xFFF59E0B)
     val AccentIndigo = Color(0xFF818CF8)
 
+    val Accent: Color @Composable get() = LocalAzColors.current.accent
     val Background: Color @Composable get() = LocalAzColors.current.background
     val Surface: Color @Composable get() = LocalAzColors.current.surface
     val SurfaceElevated: Color @Composable get() = LocalAzColors.current.surfaceElevated
@@ -86,14 +95,19 @@ object ConvxColors {
 @Composable
 fun FinancasConvxTheme(
     isDark: Boolean = true,
+    accentPreset: AccentPreset = AccentPreset.BLUE,
     content: @Composable () -> Unit
 ) {
-    val palette = if (isDark) DarkAzPalette else LightAzPalette
+    val base = if (isDark) DarkAzPalette else LightAzPalette
+    val palette = base.copy(
+        accent = accentPreset.color,
+        activeBg = if (isDark) accentPreset.color else Color(0xFF11131A)
+    )
     val colorScheme = if (isDark) {
         darkColorScheme(
-            primary = Color.White,
-            onPrimary = Color.Black,
-            secondary = palette.accentBlue,
+            primary = accentPreset.color,
+            onPrimary = Color.White,
+            secondary = accentPreset.color,
             background = palette.background,
             surface = palette.surface,
             onBackground = palette.textPrimary,
@@ -101,9 +115,9 @@ fun FinancasConvxTheme(
         )
     } else {
         lightColorScheme(
-            primary = palette.textPrimary,
+            primary = accentPreset.color,
             onPrimary = Color.White,
-            secondary = palette.accentBlue,
+            secondary = accentPreset.color,
             background = palette.background,
             surface = palette.surface,
             onBackground = palette.textPrimary,

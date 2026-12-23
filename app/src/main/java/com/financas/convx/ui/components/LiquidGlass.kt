@@ -149,8 +149,9 @@ fun LiquidGlassButton(
         InteractiveHighlight(animationScope = animationScope)
     }
 
+    val accentColor = ConvxColors.Accent
     val surfaceTint = when {
-        isActive && isDark -> Color(0xFF0A84FF)
+        isActive && isDark -> accentColor
         isActive && !isDark -> Color(0xFF14161E)
         else -> Color.Unspecified
     }

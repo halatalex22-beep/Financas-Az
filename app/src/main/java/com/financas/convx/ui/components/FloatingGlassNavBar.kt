@@ -42,7 +42,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,25 +78,32 @@ import kotlin.math.sign
 private val LocalTabScale = staticCompositionLocalOf { { 1f } }
 
 /**
- * Barra inferior flutuante REAL Liquid Glass no estilo exato do Convx / iOS 26.
- * Usa Kyant0/backdrop com refração em tempo real, lente arrastável inflável,
- * distorção óptica dos ícones e aberração cromática real via AGSL shader.
+ * Dock inferior flutuante Liquid Glass refinado (estilo Convx / iOS 26):
+ * - Lente mais espessa e cristalina com refração real + aberração cromática
+ * - Feedback tátil (haptic) ao trocar ou arrastar entre abas
+ * - Cor de destaque dinâmica acompanhando a configuração do tema
  */
 @Composable
 fun FloatingGlassNavBar(
     activeTab: FinanceTab,
     onSelectTab: (FinanceTab) -> Unit,
     backdrop: Backdrop,
+    hapticsEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val isLightTheme = !ConvxColors.IsDark
+    val haptic = LocalHapticFeedback.current
     val tabs = FinanceTab.entries
     val tabsCount = tabs.size
     val selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0)
 
-    val accentColor = if (isLightTheme) Color(0xFF007AFF) else Color(0xFF0A84FF)
-    val containerColor = if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = 0.42f) else Color(0xFF141418).copy(alpha = 0.36f)
-    val baseIconColor = if (isLightTheme) Color(0xFF181A22) else Color.White.copy(alpha = 0.85f)
+    val accentColor = ConvxColors.Accent
+    val containerColor = if (isLightTheme) {
+        Color(0xFFFFFFFF).copy(alpha = 0.52f)
+    } else {
+        Color(0xFF14161D).copy(alpha = 0.42f)
+    }
+    val baseIconColor = if (isLightTheme) Color(0xFF1C202B) else Color.White.copy(alpha = 0.78f)
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -104,7 +113,7 @@ fun FloatingGlassNavBar(
     ) {
         val density = LocalDensity.current
         val tabWidth = with(density) {
-            (constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount
+            (constraints.maxWidth.toFloat() - 10f.dp.toPx()) / tabsCount
         }
 
         val offsetAnimation = remember { Animatable(0f) }
@@ -112,7 +121,7 @@ fun FloatingGlassNavBar(
             derivedStateOf {
                 val fraction = (offsetAnimation.value / constraints.maxWidth.coerceAtLeast(1)).fastCoerceIn(-1f, 1f)
                 with(density) {
-                    4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
+                    5f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
                 }
             }
         }
@@ -120,6 +129,7 @@ fun FloatingGlassNavBar(
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
         var currentIndex by remember { mutableIntStateOf(selectedIndex) }
+        var lastHapticIndex by remember { mutableIntStateOf(selectedIndex) }
 
         val dampedDragAnimation = remember(animationScope) {
             DampedDragAnimation(
@@ -128,22 +138,29 @@ fun FloatingGlassNavBar(
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = 78f / 56f,
+                pressedScale = 82f / 58f,
                 onDragStarted = {},
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    if (hapticsEnabled && targetIndex != currentIndex) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     currentIndex = targetIndex
                     animateToValue(targetIndex.toFloat())
                     onSelectTab(tabs[targetIndex])
                     animationScope.launch {
-                        offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
+                        offsetAnimation.animateTo(0f, spring(1f, 320f, 0.5f))
                     }
                 },
                 onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                    )
+                    val nextVal = (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                        .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    val hovered = nextVal.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    if (hapticsEnabled && hovered != lastHapticIndex) {
+                        lastHapticIndex = hovered
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    updateValue(nextVal)
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }
@@ -154,6 +171,7 @@ fun FloatingGlassNavBar(
         LaunchedEffect(selectedIndex) {
             if (currentIndex != selectedIndex) {
                 currentIndex = selectedIndex
+                lastHapticIndex = selectedIndex
                 dampedDragAnimation.animateToValue(selectedIndex.toFloat())
             }
         }
@@ -185,7 +203,11 @@ fun FloatingGlassNavBar(
                     tab = tab,
                     color = baseIconColor,
                     onClick = {
+                        if (hapticsEnabled && currentIndex != idx) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                         currentIndex = idx
+                        lastHapticIndex = idx
                         onSelectTab(tab)
                     }
                 )
@@ -201,30 +223,35 @@ fun FloatingGlassNavBar(
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur(10f.dp.toPx())
-                        lens(24f.dp.toPx(), 24f.dp.toPx())
+                        blur(12f.dp.toPx())
+                        lens(
+                            refractionHeight = 26f.dp.toPx(),
+                            refractionAmount = 26f.dp.toPx(),
+                            depthEffect = true
+                        )
                     },
-                    highlight = { Highlight.Default },
-                    shadow = { Shadow(radius = 20f.dp, alpha = if (isLightTheme) 0.14f else 0.40f) },
+                    highlight = { Highlight.Default.copy(alpha = if (isLightTheme) 0.95f else 0.85f) },
+                    shadow = { Shadow(radius = 22f.dp, alpha = if (isLightTheme) 0.16f else 0.45f) },
+                    innerShadow = { InnerShadow(radius = 8f.dp, alpha = if (isLightTheme) 0.08f else 0.20f) },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
-                        val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                        val scale = lerp(1f, 1f + 14f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
                         scaleX = scale
                         scaleY = scale
                     },
                     onDrawSurface = { drawRect(containerColor) }
                 )
                 .then(interactiveHighlight.modifier)
-                .height(66f.dp)
+                .height(68f.dp)
                 .fillMaxWidth()
-                .padding(4f.dp),
+                .padding(5f.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = tabsRowContent
         )
 
-        // 2. Camada oculta com os ícones na cor de destaque (amostrada pela lente)
+        // 2. Camada oculta com ícones na cor de destaque (amostrada pela lente)
         CompositionLocalProvider(
-            LocalTabScale provides { lerp(1f, 1.18f, dampedDragAnimation.pressProgress) }
+            LocalTabScale provides { lerp(1f, 1.22f, dampedDragAnimation.pressProgress) }
         ) {
             Row(
                 Modifier
@@ -238,7 +265,7 @@ fun FloatingGlassNavBar(
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
                             vibrancy()
-                            blur(10f.dp.toPx())
+                            blur(12f.dp.toPx())
                             lens(24f.dp.toPx() * progress, 24f.dp.toPx() * progress)
                         },
                         highlight = {
@@ -250,17 +277,17 @@ fun FloatingGlassNavBar(
                     .then(interactiveHighlight.modifier)
                     .height(58f.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 4f.dp)
+                    .padding(horizontal = 5f.dp)
                     .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
                 verticalAlignment = Alignment.CenterVertically,
                 content = tabsRowContent
             )
         }
 
-        // 3. Lente Liquid Glass arrastável que distorce e colore a aba ativa (efeito Convx!)
+        // 3. Lente Liquid Glass deslizável (efeito óptico Convx!)
         Box(
             Modifier
-                .padding(horizontal = 4f.dp)
+                .padding(horizontal = 5f.dp)
                 .graphicsLayer {
                     translationX =
                         if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
@@ -273,45 +300,44 @@ fun FloatingGlassNavBar(
                     shape = { Capsule() },
                     effects = {
                         val progress = dampedDragAnimation.pressProgress
-                        val restLens = 0.45f
-                        val factor = lerp(restLens, 1f, progress)
+                        val factor = lerp(0.58f, 1.08f, progress)
                         lens(
-                            refractionHeight = 10f.dp.toPx() * factor,
-                            refractionAmount = 14f.dp.toPx() * factor,
+                            refractionHeight = 11f.dp.toPx() * factor,
+                            refractionAmount = 16f.dp.toPx() * factor,
                             depthEffect = true,
                             chromaticAberration = true
                         )
                     },
                     highlight = {
                         val progress = dampedDragAnimation.pressProgress
-                        Highlight.Default.copy(alpha = lerp(0.55f, 1f, progress))
+                        Highlight.Default.copy(alpha = lerp(0.75f, 1f, progress))
                     },
                     shadow = {
                         val progress = dampedDragAnimation.pressProgress
-                        Shadow(alpha = lerp(0.20f, 0.9f, progress))
+                        Shadow(radius = 16f.dp, alpha = lerp(0.24f, 0.9f, progress))
                     },
                     innerShadow = {
                         val progress = dampedDragAnimation.pressProgress
                         InnerShadow(
-                            radius = 8f.dp * lerp(0.4f, 1f, progress),
-                            alpha = lerp(0.25f, 1f, progress)
+                            radius = 9f.dp * lerp(0.55f, 1f, progress),
+                            alpha = lerp(0.28f, 1f, progress)
                         )
                     },
                     layerBlock = {
                         scaleX = dampedDragAnimation.scaleX
                         scaleY = dampedDragAnimation.scaleY
                         val velocity = dampedDragAnimation.velocity / 10f
-                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.22f, 0.22f)
+                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.22f, 0.22f)
                     },
                     onDrawSurface = {
                         val progress = dampedDragAnimation.pressProgress
                         drawRect(
-                            if (isLightTheme) Color.Black.copy(alpha = 0.08f)
-                            else Color.White.copy(alpha = 0.11f),
-                            alpha = 1f - progress * 0.75f
+                            if (isLightTheme) Color.Black.copy(alpha = 0.06f)
+                            else Color.White.copy(alpha = 0.12f),
+                            alpha = 1f - progress * 0.72f
                         )
-                        drawRect(Color.Black.copy(alpha = 0.03f * progress))
+                        drawRect(accentColor.copy(alpha = 0.07f * (1f - progress)))
                     }
                 )
                 .height(58f.dp)
@@ -343,10 +369,10 @@ private fun RowScope.LiquidTabCell(
                 scaleX = s
                 scaleY = s
             },
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        TabVectorIcon(tab = tab, color = color, modifier = Modifier.size(21.dp))
+        TabVectorIcon(tab = tab, color = color, modifier = Modifier.size(22.dp))
         Text(
             text = tab.label,
             fontSize = 10.5.sp,
@@ -366,7 +392,7 @@ private fun TabVectorIcon(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
 
         when (tab) {
             FinanceTab.ORCAMENTO -> {
