@@ -130,31 +130,37 @@ fun FloatingGlassNavBar(
             label = "lens_scale"
         )
 
-        // Cápsula da Lente (com aberração cromática sutil nas bordas, estilo Convx)
-        val chromaticBorderBrush = Brush.sweepGradient(
-            colors = listOf(
-                Color(0xFF0A84FF).copy(alpha = if (isDark) 0.55f else 0.35f),
-                Color.White.copy(alpha = if (isDark) 0.75f else 0.95f),
-                Color(0xFFF472B6).copy(alpha = if (isDark) 0.45f else 0.28f),
-                Color(0xFF10B981).copy(alpha = if (isDark) 0.45f else 0.28f),
-                Color(0xFF0A84FF).copy(alpha = if (isDark) 0.55f else 0.35f)
+        // Cápsula da Lente (estilo neutro e limpo do Convx)
+        val lensBorderBrush = if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.06f),
+                    Color.White.copy(alpha = 0.14f)
+                )
             )
-        )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White,
+                    Color.Black.copy(alpha = 0.06f),
+                    Color.Black.copy(alpha = 0.10f)
+                )
+            )
+        }
 
         val lensFillBrush = if (isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.20f),
-                    Color.White.copy(alpha = 0.07f),
-                    Color.White.copy(alpha = 0.14f)
+                    Color.White.copy(alpha = 0.18f),
+                    Color.White.copy(alpha = 0.08f)
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.98f),
-                    Color(0xFFE6ECF5).copy(alpha = 0.78f),
-                    Color.White.copy(alpha = 0.92f)
+                    Color.White.copy(alpha = 0.96f),
+                    Color(0xFFEDF0F5).copy(alpha = 0.88f)
                 )
             )
         }
@@ -169,14 +175,14 @@ fun FloatingGlassNavBar(
                     scaleY = lensScale
                 }
                 .shadow(
-                    elevation = if (isDark) 10.dp else 6.dp,
+                    elevation = if (isDark) 6.dp else 4.dp,
                     shape = CircleShape,
-                    ambientColor = ConvxColors.AccentBlue.copy(alpha = 0.25f),
-                    spotColor = Color.Black.copy(alpha = 0.35f)
+                    ambientColor = Color.Black.copy(alpha = 0.28f),
+                    spotColor = Color.Black.copy(alpha = 0.30f)
                 )
                 .clip(CircleShape)
                 .background(lensFillBrush)
-                .border(width = 1.25.dp, brush = chromaticBorderBrush, shape = CircleShape)
+                .border(width = 1.dp, brush = lensBorderBrush, shape = CircleShape)
         )
 
         // Ícones e labels das abas

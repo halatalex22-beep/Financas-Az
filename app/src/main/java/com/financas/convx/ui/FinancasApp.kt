@@ -155,33 +155,6 @@ fun FinancasApp(
                         }
                     }
 
-                    // Individual Floating Liquid Glass Pills
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FinanceTab.entries.forEach { tab ->
-                                val isActive = tab == activeTab
-                                LiquidGlassButton(
-                                    onClick = { activeTab = tab },
-                                    isActive = isActive,
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp)
-                                ) {
-                                    Text(
-                                        text = tab.label,
-                                        fontSize = 13.5.sp,
-                                        maxLines = 1,
-                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isActive) ConvxColors.ActiveText else ConvxColors.TextPrimary
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     // Month Selector
                     item {
                         Row(
@@ -661,7 +634,7 @@ fun FinancasApp(
                     }
 
                     Text(
-                        "Finanças Az · v1.0.7",
+                        "Finanças Az · v1.0.8",
                         fontSize = 12.sp,
                         color = ConvxColors.TextMuted,
                         textAlign = TextAlign.Center,
