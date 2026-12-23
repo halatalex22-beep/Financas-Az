@@ -140,11 +140,11 @@ fun FloatingGlassNavBar(
                 )
             )
         } else {
-            Brush.linearGradient(
+            Brush.verticalGradient(
                 colors = listOf(
-                    Color.White,
+                    Color.Black.copy(alpha = 0.20f),
                     Color.Black.copy(alpha = 0.06f),
-                    Color.Black.copy(alpha = 0.10f)
+                    Color.White.copy(alpha = 0.90f)
                 )
             )
         }
@@ -159,8 +159,9 @@ fun FloatingGlassNavBar(
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.96f),
-                    Color(0xFFEDF0F5).copy(alpha = 0.88f)
+                    Color(0xFFD5DAE3).copy(alpha = 0.65f),
+                    Color(0xFFE8EBF0).copy(alpha = 0.55f),
+                    Color(0xFFFFFFFF).copy(alpha = 0.85f)
                 )
             )
         }
