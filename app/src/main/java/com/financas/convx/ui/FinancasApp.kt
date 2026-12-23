@@ -530,6 +530,15 @@ fun FinancasApp(
                         }
                     }
                 }
+                    FloatingGlassNavBar(
+                        activeTab = activeTab,
+                        onSelectTab = { activeTab = it },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                    )
+                }
             }
 
             // FULL-SCREEN: Conta & Menu
