@@ -18,13 +18,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,12 +64,15 @@ private enum class AppScreen {
     INVESTMENT_FORM
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinancasApp(
     isDarkTheme: Boolean = true,
     onToggleTheme: (Boolean) -> Unit = {}
 ) {
     val now = remember { Calendar.getInstance() }
+    val scope = rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
     var currentScreen by remember { mutableStateOf(AppScreen.HOME) }
     var activeTab by remember { mutableStateOf(FinanceTab.ORCAMENTO) }
     var currentMonth by remember { mutableIntStateOf(now.get(Calendar.MONTH)) }
@@ -93,14 +100,26 @@ fun FinancasApp(
         when (currentScreen) {
             AppScreen.HOME -> {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
+                    PullToRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = {
+                            scope.launch {
+                                isRefreshing = true
+                                delay(750)
+                                isRefreshing = false
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
-                            .padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(top = 12.dp, bottom = 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
+                            contentPadding = PaddingValues(top = 12.dp, bottom = 112.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                     // Header
                     item {
                         Row(
@@ -529,6 +548,7 @@ fun FinancasApp(
                             }
                         }
                     }
+                    }
                 }
                     FloatingGlassNavBar(
                         activeTab = activeTab,
@@ -641,7 +661,7 @@ fun FinancasApp(
                     }
 
                     Text(
-                        "Finanças Az · v1.0.5",
+                        "Finanças Az · v1.0.7",
                         fontSize = 12.sp,
                         color = ConvxColors.TextMuted,
                         textAlign = TextAlign.Center,
