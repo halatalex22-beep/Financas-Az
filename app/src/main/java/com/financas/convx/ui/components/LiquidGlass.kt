@@ -1,8 +1,5 @@
 package com.financas.convx.ui.components
 
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -23,19 +20,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.financas.convx.ui.theme.ConvxColors
 
 /**
  * Superfície Liquid Glass no estilo iOS 26 / Convx.
- * Usa RenderEffect blur no Android 12+ (API 31+) com borda especular fina
- * e preenchimento translúcido suave (sem faixas brancas artificiais).
+ * Usa borda especular diagonal (canto superior-esquerdo mais luminoso,
+ * inferior-direito mais suave) e preenchimento translúcido sutil.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -50,31 +46,27 @@ fun LiquidGlassSurface(
     Box(
         modifier = modifier
             .clip(shape)
-            .then(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Modifier.graphicsLayer {
-                        // Aplica blur real na camada do Android 12+
-                        renderEffect = RenderEffect.createBlurEffect(
-                            0.1f, 0.1f, Shader.TileMode.CLAMP
-                        ).asComposeRenderEffect()
-                    }
-                } else Modifier
-            )
             .background(
-                brush = Brush.verticalGradient(
+                brush = Brush.linearGradient(
                     colors = listOf(
-                        tintColor.copy(alpha = tintColor.alpha * 1.25f),
-                        tintColor.copy(alpha = tintColor.alpha * 0.72f)
-                    )
+                        tintColor.copy(alpha = (tintColor.alpha * 1.35f).coerceAtMost(1f)),
+                        tintColor.copy(alpha = tintColor.alpha * 0.78f),
+                        tintColor.copy(alpha = (tintColor.alpha * 1.1f).coerceAtMost(1f))
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
                 )
             )
             .border(
-                width = 0.75.dp,
-                brush = Brush.verticalGradient(
+                width = 1.dp,
+                brush = Brush.linearGradient(
                     colors = listOf(
-                        borderColor,
-                        borderColor.copy(alpha = borderColor.alpha * 0.35f)
-                    )
+                        borderColor.copy(alpha = (borderColor.alpha * 1.6f).coerceAtMost(0.55f)),
+                        borderColor.copy(alpha = borderColor.alpha * 0.35f),
+                        borderColor.copy(alpha = borderColor.alpha * 0.9f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
                 ),
                 shape = shape
             )
@@ -84,7 +76,7 @@ fun LiquidGlassSurface(
 }
 
 /**
- * Botão circular ou pílula com física elástica (spring) estilo iOS Liquid Glass.
+ * Botão Liquid Glass estilo Convx com borda refrativa diagonal e física elástica (spring).
  */
 @Composable
 fun LiquidGlassButton(
@@ -92,26 +84,63 @@ fun LiquidGlassButton(
     modifier: Modifier = Modifier,
     shape: Shape = CircleShape,
     isActive: Boolean = false,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 520f),
         label = "glass_press"
     )
 
-    val bgColor = if (isActive) Color.White else Color.White.copy(alpha = 0.08f)
-    val borderColor = if (isActive) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.16f)
+    val bgBrush = if (isActive) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.96f),
+                Color(0xFFE7ECF6).copy(alpha = 0.92f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(0f, 120f)
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (isPressed) 0.22f else 0.14f),
+                Color.White.copy(alpha = if (isPressed) 0.10f else 0.05f),
+                Color.White.copy(alpha = if (isPressed) 0.16f else 0.09f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(200f, 200f)
+        )
+    }
+
+    val borderBrush = if (isActive) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White,
+                Color.White.copy(alpha = 0.65f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.42f),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.26f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(180f, 180f)
+        )
+    }
 
     Box(
         modifier = modifier
             .scale(scale)
             .clip(shape)
-            .background(bgColor)
-            .border(width = 0.75.dp, color = borderColor, shape = shape)
+            .background(brush = bgBrush)
+            .border(width = 1.dp, brush = borderBrush, shape = shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -133,8 +162,8 @@ fun LiquidGlassChip(
     LiquidGlassSurface(
         modifier = modifier,
         shape = RoundedCornerShape(cornerRadius),
-        tintColor = Color.White.copy(alpha = 0.055f),
-        borderColor = Color.White.copy(alpha = 0.11f),
+        tintColor = Color.White.copy(alpha = 0.06f),
+        borderColor = Color.White.copy(alpha = 0.14f),
         contentPadding = contentPadding,
         content = content
     )

@@ -91,27 +91,36 @@ fun FinancasApp() {
                 }
             }
 
-            // Liquid Glass Pill Navigation
+            // Liquid Glass Pill Navigation Capsule (estilo Convx)
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape,
+                    tintColor = Color.White.copy(alpha = 0.06f),
+                    borderColor = Color.White.copy(alpha = 0.16f),
+                    contentPadding = PaddingValues(4.dp)
                 ) {
-                    FinanceTab.entries.forEach { tab ->
-                        val isActive = tab == activeTab
-                        LiquidGlassButton(
-                            onClick = { activeTab = tab },
-                            isActive = isActive,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
-                        ) {
-                            Text(
-                                text = tab.label,
-                                fontSize = 13.sp,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isActive) Color.Black else ConvxColors.TextPrimary
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FinanceTab.entries.forEach { tab ->
+                            val isActive = tab == activeTab
+                            LiquidGlassButton(
+                                onClick = { activeTab = tab },
+                                modifier = Modifier.weight(1f),
+                                isActive = isActive,
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 9.dp)
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isActive) Color.Black else ConvxColors.TextPrimary
+                                )
+                            }
                         }
                     }
                 }
