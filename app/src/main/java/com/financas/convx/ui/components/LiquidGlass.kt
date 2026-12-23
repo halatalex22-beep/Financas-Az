@@ -28,11 +28,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.financas.convx.ui.theme.ConvxColors
 
-/**
- * Superfície Liquid Glass no estilo iOS 26 / Convx.
- * Usa borda especular diagonal (canto superior-esquerdo mais luminoso,
- * inferior-direito mais suave) e preenchimento translúcido sutil.
- */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
@@ -49,9 +44,9 @@ fun LiquidGlassSurface(
             .background(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        tintColor.copy(alpha = (tintColor.alpha * 1.35f).coerceAtMost(1f)),
-                        tintColor.copy(alpha = tintColor.alpha * 0.78f),
-                        tintColor.copy(alpha = (tintColor.alpha * 1.1f).coerceAtMost(1f))
+                        tintColor.copy(alpha = (tintColor.alpha * 1.15f).coerceAtMost(1f)),
+                        tintColor.copy(alpha = tintColor.alpha * 0.85f),
+                        tintColor.copy(alpha = tintColor.alpha.coerceAtMost(1f))
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
@@ -61,7 +56,7 @@ fun LiquidGlassSurface(
                 width = 1.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        borderColor.copy(alpha = (borderColor.alpha * 1.6f).coerceAtMost(0.55f)),
+                        borderColor.copy(alpha = (borderColor.alpha * 1.4f).coerceAtMost(0.55f)),
                         borderColor.copy(alpha = borderColor.alpha * 0.35f),
                         borderColor.copy(alpha = borderColor.alpha * 0.9f)
                     ),
@@ -75,9 +70,6 @@ fun LiquidGlassSurface(
     )
 }
 
-/**
- * Botão Liquid Glass estilo Convx com borda refrativa diagonal e física elástica (spring).
- */
 @Composable
 fun LiquidGlassButton(
     onClick: () -> Unit,
@@ -87,6 +79,7 @@ fun LiquidGlassButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
+    val isDark = ConvxColors.IsDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -96,15 +89,12 @@ fun LiquidGlassButton(
     )
 
     val bgBrush = if (isActive) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.96f),
-                Color(0xFFE7ECF6).copy(alpha = 0.92f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(0f, 120f)
-        )
-    } else {
+        if (isDark) {
+            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.96f), Color(0xFFE7ECF6).copy(alpha = 0.92f)))
+        } else {
+            Brush.linearGradient(listOf(Color(0xFF1A1D26), Color(0xFF0D0F14)))
+        }
+    } else if (isDark) {
         Brush.linearGradient(
             colors = listOf(
                 Color.White.copy(alpha = if (isPressed) 0.22f else 0.14f),
@@ -114,21 +104,39 @@ fun LiquidGlassButton(
             start = Offset(0f, 0f),
             end = Offset(200f, 200f)
         )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (isPressed) 0.95f else 0.85f),
+                Color(0xFFEAECEF).copy(alpha = if (isPressed) 0.85f else 0.72f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(200f, 200f)
+        )
     }
 
     val borderBrush = if (isActive) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White,
-                Color.White.copy(alpha = 0.65f)
-            )
-        )
-    } else {
+        if (isDark) {
+            Brush.linearGradient(listOf(Color.White, Color.White.copy(alpha = 0.65f)))
+        } else {
+            Brush.linearGradient(listOf(Color(0xFF2B3040), Color(0xFF11131A)))
+        }
+    } else if (isDark) {
         Brush.linearGradient(
             colors = listOf(
                 Color.White.copy(alpha = 0.42f),
                 Color.White.copy(alpha = 0.08f),
                 Color.White.copy(alpha = 0.26f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(180f, 180f)
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.Black.copy(alpha = 0.14f),
+                Color.Black.copy(alpha = 0.05f),
+                Color.Black.copy(alpha = 0.10f)
             ),
             start = Offset(0f, 0f),
             end = Offset(180f, 180f)
@@ -159,11 +167,12 @@ fun LiquidGlassChip(
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
+    val isDark = ConvxColors.IsDark
     LiquidGlassSurface(
         modifier = modifier,
         shape = RoundedCornerShape(cornerRadius),
-        tintColor = Color.White.copy(alpha = 0.06f),
-        borderColor = Color.White.copy(alpha = 0.14f),
+        tintColor = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f),
+        borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
         contentPadding = contentPadding,
         content = content
     )
