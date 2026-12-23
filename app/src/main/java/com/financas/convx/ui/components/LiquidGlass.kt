@@ -1,29 +1,24 @@
 package com.financas.convx.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -31,13 +26,35 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastCoerceAtMost
+import androidx.compose.ui.util.lerp
 import com.financas.convx.ui.theme.ConvxColors
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
+import com.kyant.shapes.Capsule
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.tanh
 
 /**
- * Seta vetorial pixel-centralizada (< ou >) para evitar desalinhamento
- * de baseline que acontece com caracteres Unicode em botões circulares.
+ * Backdrop compartilhado que captura o fundo ambiente do app para
+ * que botões internos possam refratar luz em tempo real sem recursão.
+ */
+val LocalBgBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
+ * Seta vetorial pixel-centralizada (< ou >).
  */
 @Composable
 fun GlassChevronIcon(
@@ -88,8 +105,8 @@ fun LiquidGlassSurface(
             .background(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        tintColor.copy(alpha = (tintColor.alpha * 1.18f).coerceAtMost(1f)),
-                        tintColor.copy(alpha = tintColor.alpha * 0.86f),
+                        tintColor.copy(alpha = (tintColor.alpha * 1.15f).coerceAtMost(1f)),
+                        tintColor.copy(alpha = tintColor.alpha * 0.85f),
                         tintColor.copy(alpha = tintColor.alpha.coerceAtMost(1f))
                     ),
                     start = Offset(0f, 0f),
@@ -97,15 +114,12 @@ fun LiquidGlassSurface(
                 )
             )
             .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
+                width = 0.75.dp,
+                brush = Brush.verticalGradient(
                     colors = listOf(
-                        borderColor.copy(alpha = (borderColor.alpha * 1.45f).coerceAtMost(0.60f)),
-                        borderColor.copy(alpha = borderColor.alpha * 0.32f),
-                        borderColor.copy(alpha = borderColor.alpha * 0.92f)
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                        borderColor.copy(alpha = (borderColor.alpha * 1.3f).coerceAtMost(0.45f)),
+                        borderColor.copy(alpha = borderColor.alpha * 0.35f)
+                    )
                 ),
                 shape = shape
             )
@@ -114,107 +128,119 @@ fun LiquidGlassSurface(
     )
 }
 
+/**
+ * Botão REAL Liquid Glass usando Kyant0/backdrop (mesma engine do Convx).
+ * Refrata, desfoca e ilumina o que está atrás em tempo real via AGSL shader,
+ * sem preenchimento opaco escuro artificial.
+ */
 @Composable
 fun LiquidGlassButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = CircleShape,
+    backdrop: Backdrop? = LocalBgBackdrop.current,
+    shape: Shape = Capsule(),
     isActive: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = ConvxColors.IsDark
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.93f else 1f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 500f),
-        label = "glass_press"
-    )
-
-    val elevation = if (isPressed) 2.dp else if (isDark) 6.dp else 8.dp
-    val ambientShadow = if (isDark) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.12f)
-    val spotShadow = if (isDark) Color.Black.copy(alpha = 0.55f) else Color(0xFF1F2937).copy(alpha = 0.14f)
-
-    val bgBrush = if (isActive) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFF1E90FF).copy(alpha = 0.92f),
-                    Color(0xFF0A7AFF).copy(alpha = 0.82f)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFF232734),
-                    Color(0xFF0E1016)
-                )
-            )
-        }
-    } else if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = if (isPressed) 0.18f else 0.12f),
-                Color.White.copy(alpha = if (isPressed) 0.10f else 0.06f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = if (isPressed) 0.98f else 0.94f),
-                Color(0xFFF3F4F8).copy(alpha = if (isPressed) 0.88f else 0.80f)
-            )
-        )
+    val animationScope = rememberCoroutineScope()
+    val interactiveHighlight = remember(animationScope) {
+        InteractiveHighlight(animationScope = animationScope)
     }
 
-    val borderBrush = if (isActive) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.42f),
-                    Color.White.copy(alpha = 0.10f)
+    val surfaceTint = when {
+        isActive && isDark -> Color(0xFF0A84FF)
+        isActive && !isDark -> Color(0xFF14161E)
+        else -> Color.Unspecified
+    }
+    val glassWash = when {
+        isActive -> Color.Transparent
+        isDark -> Color.White.copy(alpha = 0.06f)
+        else -> Color.White.copy(alpha = 0.36f)
+    }
+
+    val baseModifier = if (backdrop != null) {
+        modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                vibrancy()
+                blur(6f.dp.toPx())
+                lens(
+                    refractionHeight = 12f.dp.toPx(),
+                    refractionAmount = 22f.dp.toPx(),
+                    depthEffect = true,
+                    chromaticAberration = true
                 )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.28f), Color(0xFF11131A))
-            )
-        }
-    } else if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.05f)
-            )
+            },
+            highlight = {
+                Highlight.Default.copy(
+                    alpha = if (isDark) 0.95f else 1.0f
+                )
+            },
+            shadow = {
+                Shadow(
+                    radius = if (isDark) 14f.dp else 10f.dp,
+                    alpha = if (isDark) 0.32f else 0.14f
+                )
+            },
+            innerShadow = {
+                InnerShadow(
+                    radius = 6f.dp,
+                    alpha = if (isDark) 0.25f else 0.14f
+                )
+            },
+            layerBlock = {
+                val width = size.width
+                val height = size.height
+                val progress = interactiveHighlight.pressProgress
+                val scale = lerp(1f, 1f + 4f.dp.toPx() / height.coerceAtLeast(1f), progress)
+
+                val maxOffset = size.minDimension.coerceAtLeast(1f)
+                val offset = interactiveHighlight.offset
+                translationX = maxOffset * tanh(0.05f * offset.x / maxOffset)
+                translationY = maxOffset * tanh(0.05f * offset.y / maxOffset)
+
+                val maxDragScale = 4f.dp.toPx() / height.coerceAtLeast(1f)
+                val offsetAngle = atan2(offset.y, offset.x)
+                scaleX = scale + maxDragScale * abs(cos(offsetAngle) * offset.x / size.maxDimension.coerceAtLeast(1f)) * (width / height.coerceAtLeast(1f)).fastCoerceAtMost(1f)
+                scaleY = scale + maxDragScale * abs(sin(offsetAngle) * offset.y / size.maxDimension.coerceAtLeast(1f)) * (height / width.coerceAtLeast(1f)).fastCoerceAtMost(1f)
+            },
+            onDrawSurface = {
+                if (surfaceTint != Color.Unspecified) {
+                    drawRect(surfaceTint, blendMode = BlendMode.Hue)
+                    drawRect(surfaceTint.copy(alpha = if (isDark) 0.68f else 0.84f))
+                } else {
+                    drawRect(glassWash)
+                }
+            }
         )
     } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White,
-                Color.Black.copy(alpha = 0.08f)
+        modifier
+            .clip(shape)
+            .background(
+                if (surfaceTint != Color.Unspecified) surfaceTint
+                else if (isDark) Color.White.copy(alpha = 0.10f)
+                else Color.White.copy(alpha = 0.72f)
             )
-        )
+            .border(
+                width = 0.75.dp,
+                color = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f),
+                shape = shape
+            )
     }
 
     Box(
-        modifier = modifier
-            .scale(scale)
-            .shadow(
-                elevation = elevation,
-                shape = shape,
-                clip = false,
-                ambientColor = ambientShadow,
-                spotColor = spotShadow
-            )
-            .clip(shape)
-            .background(brush = bgBrush)
-            .border(width = 0.75.dp, brush = borderBrush, shape = shape)
+        modifier = baseModifier
             .clickable(
-                interactionSource = interactionSource,
+                interactionSource = null,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick
             )
+            .then(interactiveHighlight.modifier)
+            .then(interactiveHighlight.gestureModifier)
             .padding(contentPadding),
         contentAlignment = Alignment.Center,
         content = content

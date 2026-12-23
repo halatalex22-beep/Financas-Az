@@ -1,247 +1,359 @@
 package com.financas.convx.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastCoerceIn
+import androidx.compose.ui.util.fastRoundToInt
+import androidx.compose.ui.util.lerp
 import com.financas.convx.model.FinanceTab
 import com.financas.convx.ui.theme.ConvxColors
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
+import com.kyant.shapes.Capsule
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.sign
+
+private val LocalTabScale = staticCompositionLocalOf { { 1f } }
 
 /**
- * Barra inferior flutuante com lente Liquid Glass deslizável (estilo Convx / iOS 26).
- * Inclui animação elástica (spring), borda prismática de aberração cromática
- * e ícones vetoriais desenhados em Canvas para total nitidez.
+ * Barra inferior flutuante REAL Liquid Glass no estilo exato do Convx / iOS 26.
+ * Usa Kyant0/backdrop com refração em tempo real, lente arrastável inflável,
+ * distorção óptica dos ícones e aberração cromática real via AGSL shader.
  */
 @Composable
 fun FloatingGlassNavBar(
     activeTab: FinanceTab,
     onSelectTab: (FinanceTab) -> Unit,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier
 ) {
-    val isDark = ConvxColors.IsDark
+    val isLightTheme = !ConvxColors.IsDark
     val tabs = FinanceTab.entries
+    val tabsCount = tabs.size
     val selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0)
 
-    val barBgBrush = if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xD61A1D26),
-                Color(0xE00F1117)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xE8FFFFFF),
-                Color(0xDCF0F2F7)
-            )
-        )
-    }
+    val accentColor = if (isLightTheme) Color(0xFF007AFF) else Color(0xFF0A84FF)
+    val containerColor = if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = 0.42f) else Color(0xFF141418).copy(alpha = 0.36f)
+    val baseIconColor = if (isLightTheme) Color(0xFF181A22) else Color.White.copy(alpha = 0.85f)
 
-    val barBorderBrush = if (isDark) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.28f),
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.20f)
-            )
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White,
-                Color.Black.copy(alpha = 0.08f),
-                Color.Black.copy(alpha = 0.14f)
-            )
-        )
-    }
+    val tabsBackdrop = rememberLayerBackdrop()
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(68.dp)
-            .shadow(
-                elevation = if (isDark) 20.dp else 14.dp,
-                shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.18f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.7f else 0.2f)
-            )
-            .clip(CircleShape)
-            .background(barBgBrush)
-            .border(width = 1.dp, brush = barBorderBrush, shape = CircleShape)
-            .padding(5.dp)
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterStart
     ) {
-        val tabWidth = maxWidth / tabs.size
-
-        // Indicador Liquid Glass deslizável com física spring
-        val lensOffset by animateDpAsState(
-            targetValue = tabWidth * selectedIndex,
-            animationSpec = spring(
-                dampingRatio = 0.62f,
-                stiffness = 380f
-            ),
-            label = "lens_offset"
-        )
-
-        // Sutil pulso de lente ao mover
-        val lensScale by animateFloatAsState(
-            targetValue = 1.0f,
-            animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
-            label = "lens_scale"
-        )
-
-        // Cápsula da Lente (estilo neutro e limpo do Convx)
-        val lensBorderBrush = if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.20f),
-                    Color.White.copy(alpha = 0.04f)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.Black.copy(alpha = 0.20f),
-                    Color.Black.copy(alpha = 0.06f),
-                    Color.White.copy(alpha = 0.90f)
-                )
-            )
+        val density = LocalDensity.current
+        val tabWidth = with(density) {
+            (constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount
         }
 
-        val lensFillBrush = if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.14f),
-                    Color.White.copy(alpha = 0.07f)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFFD5DAE3).copy(alpha = 0.65f),
-                    Color(0xFFE8EBF0).copy(alpha = 0.55f),
-                    Color(0xFFFFFFFF).copy(alpha = 0.85f)
-                )
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .offset(x = lensOffset)
-                .width(tabWidth)
-                .fillMaxHeight()
-                .graphicsLayer {
-                    scaleX = lensScale
-                    scaleY = lensScale
-                }
-                .shadow(
-                    elevation = if (isDark) 4.dp else 4.dp,
-                    shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = 0.22f),
-                    spotColor = Color.Black.copy(alpha = 0.24f)
-                )
-                .clip(CircleShape)
-                .background(lensFillBrush)
-                .border(width = 0.75.dp, brush = lensBorderBrush, shape = CircleShape)
-        )
-
-        // Ícones e labels das abas
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEach { tab ->
-                val isSelected = tab == activeTab
-                val contentColor by animateColorAsState(
-                    targetValue = when {
-                        isSelected && isDark -> Color.White
-                        isSelected && !isDark -> Color(0xFF0A84FF)
-                        isDark -> Color.White.copy(alpha = 0.62f)
-                        else -> Color(0xFF565C6E)
-                    },
-                    label = "tab_color"
-                )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.08f else 0.96f,
-                    animationSpec = spring(dampingRatio = 0.6f, stiffness = 480f),
-                    label = "icon_scale"
-                )
-
-                val interactionSource = remember { MutableInteractionSource() }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = { onSelectTab(tab) }
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    TabVectorIcon(
-                        tab = tab,
-                        color = contentColor,
-                        modifier = Modifier
-                            .size(21.dp)
-                            .graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
-                            }
-                    )
-                    Text(
-                        text = tab.label,
-                        fontSize = 10.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = contentColor,
-                        maxLines = 1,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+        val offsetAnimation = remember { Animatable(0f) }
+        val panelOffset by remember(density) {
+            derivedStateOf {
+                val fraction = (offsetAnimation.value / constraints.maxWidth.coerceAtLeast(1)).fastCoerceIn(-1f, 1f)
+                with(density) {
+                    4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
                 }
             }
         }
+
+        val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+        val animationScope = rememberCoroutineScope()
+        var currentIndex by remember { mutableIntStateOf(selectedIndex) }
+
+        val dampedDragAnimation = remember(animationScope) {
+            DampedDragAnimation(
+                animationScope = animationScope,
+                initialValue = selectedIndex.toFloat(),
+                valueRange = 0f..(tabsCount - 1).toFloat(),
+                visibilityThreshold = 0.001f,
+                initialScale = 1f,
+                pressedScale = 78f / 56f,
+                onDragStarted = {},
+                onDragStopped = {
+                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    currentIndex = targetIndex
+                    animateToValue(targetIndex.toFloat())
+                    onSelectTab(tabs[targetIndex])
+                    animationScope.launch {
+                        offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
+                    }
+                },
+                onDrag = { _, dragAmount ->
+                    updateValue(
+                        (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    )
+                    animationScope.launch {
+                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
+                    }
+                }
+            )
+        }
+
+        LaunchedEffect(selectedIndex) {
+            if (currentIndex != selectedIndex) {
+                currentIndex = selectedIndex
+                dampedDragAnimation.animateToValue(selectedIndex.toFloat())
+            }
+        }
+        LaunchedEffect(dampedDragAnimation) {
+            snapshotFlow { currentIndex }
+                .drop(1)
+                .collectLatest { index ->
+                    dampedDragAnimation.animateToValue(index.toFloat())
+                    onSelectTab(tabs[index])
+                }
+        }
+
+        val interactiveHighlight = remember(animationScope) {
+            InteractiveHighlight(
+                animationScope = animationScope,
+                position = { size, _ ->
+                    Offset(
+                        if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
+                        else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset,
+                        size.height / 2f
+                    )
+                }
+            )
+        }
+
+        val tabsRowContent: @Composable RowScope.() -> Unit = {
+            tabs.forEachIndexed { idx, tab ->
+                LiquidTabCell(
+                    tab = tab,
+                    color = baseIconColor,
+                    onClick = {
+                        currentIndex = idx
+                        onSelectTab(tab)
+                    }
+                )
+            }
+        }
+
+        // 1. Cápsula base translúcida que refrata o conteúdo da página atrás
+        Row(
+            Modifier
+                .graphicsLayer { translationX = panelOffset }
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { Capsule() },
+                    effects = {
+                        vibrancy()
+                        blur(10f.dp.toPx())
+                        lens(24f.dp.toPx(), 24f.dp.toPx())
+                    },
+                    highlight = { Highlight.Default },
+                    shadow = { Shadow(radius = 20f.dp, alpha = if (isLightTheme) 0.14f else 0.40f) },
+                    layerBlock = {
+                        val progress = dampedDragAnimation.pressProgress
+                        val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                    onDrawSurface = { drawRect(containerColor) }
+                )
+                .then(interactiveHighlight.modifier)
+                .height(66f.dp)
+                .fillMaxWidth()
+                .padding(4f.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = tabsRowContent
+        )
+
+        // 2. Camada oculta com os ícones na cor de destaque (amostrada pela lente)
+        CompositionLocalProvider(
+            LocalTabScale provides { lerp(1f, 1.18f, dampedDragAnimation.pressProgress) }
+        ) {
+            Row(
+                Modifier
+                    .clearAndSetSemantics {}
+                    .alpha(0f)
+                    .layerBackdrop(tabsBackdrop)
+                    .graphicsLayer { translationX = panelOffset }
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { Capsule() },
+                        effects = {
+                            val progress = dampedDragAnimation.pressProgress
+                            vibrancy()
+                            blur(10f.dp.toPx())
+                            lens(24f.dp.toPx() * progress, 24f.dp.toPx() * progress)
+                        },
+                        highlight = {
+                            val progress = dampedDragAnimation.pressProgress
+                            Highlight.Default.copy(alpha = progress)
+                        },
+                        onDrawSurface = { drawRect(containerColor) }
+                    )
+                    .then(interactiveHighlight.modifier)
+                    .height(58f.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 4f.dp)
+                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
+                verticalAlignment = Alignment.CenterVertically,
+                content = tabsRowContent
+            )
+        }
+
+        // 3. Lente Liquid Glass arrastável que distorce e colore a aba ativa (efeito Convx!)
+        Box(
+            Modifier
+                .padding(horizontal = 4f.dp)
+                .graphicsLayer {
+                    translationX =
+                        if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
+                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                }
+                .then(interactiveHighlight.gestureModifier)
+                .then(dampedDragAnimation.modifier)
+                .drawBackdrop(
+                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+                    shape = { Capsule() },
+                    effects = {
+                        val progress = dampedDragAnimation.pressProgress
+                        val restLens = 0.45f
+                        val factor = lerp(restLens, 1f, progress)
+                        lens(
+                            refractionHeight = 10f.dp.toPx() * factor,
+                            refractionAmount = 14f.dp.toPx() * factor,
+                            depthEffect = true,
+                            chromaticAberration = true
+                        )
+                    },
+                    highlight = {
+                        val progress = dampedDragAnimation.pressProgress
+                        Highlight.Default.copy(alpha = lerp(0.55f, 1f, progress))
+                    },
+                    shadow = {
+                        val progress = dampedDragAnimation.pressProgress
+                        Shadow(alpha = lerp(0.20f, 0.9f, progress))
+                    },
+                    innerShadow = {
+                        val progress = dampedDragAnimation.pressProgress
+                        InnerShadow(
+                            radius = 8f.dp * lerp(0.4f, 1f, progress),
+                            alpha = lerp(0.25f, 1f, progress)
+                        )
+                    },
+                    layerBlock = {
+                        scaleX = dampedDragAnimation.scaleX
+                        scaleY = dampedDragAnimation.scaleY
+                        val velocity = dampedDragAnimation.velocity / 10f
+                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                    },
+                    onDrawSurface = {
+                        val progress = dampedDragAnimation.pressProgress
+                        drawRect(
+                            if (isLightTheme) Color.Black.copy(alpha = 0.08f)
+                            else Color.White.copy(alpha = 0.11f),
+                            alpha = 1f - progress * 0.75f
+                        )
+                        drawRect(Color.Black.copy(alpha = 0.03f * progress))
+                    }
+                )
+                .height(58f.dp)
+                .fillMaxWidth(1f / tabsCount)
+        )
+    }
+}
+
+@Composable
+private fun RowScope.LiquidTabCell(
+    tab: FinanceTab,
+    color: Color,
+    onClick: () -> Unit
+) {
+    val scale = LocalTabScale.current
+    Column(
+        modifier = Modifier
+            .clip(Capsule())
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .fillMaxHeight()
+            .weight(1f)
+            .graphicsLayer {
+                val s = scale()
+                scaleX = s
+                scaleY = s
+            },
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        TabVectorIcon(tab = tab, color = color, modifier = Modifier.size(21.dp))
+        Text(
+            text = tab.label,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            maxLines = 1
+        )
     }
 }
 
@@ -258,7 +370,6 @@ private fun TabVectorIcon(
 
         when (tab) {
             FinanceTab.ORCAMENTO -> {
-                // Carteira minimalista
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(w * 0.10f, h * 0.22f),
@@ -266,14 +377,9 @@ private fun TabVectorIcon(
                     cornerRadius = CornerRadius(w * 0.16f, w * 0.16f),
                     style = stroke
                 )
-                drawCircle(
-                    color = color,
-                    radius = w * 0.08f,
-                    center = Offset(w * 0.70f, h * 0.51f)
-                )
+                drawCircle(color = color, radius = w * 0.08f, center = Offset(w * 0.70f, h * 0.51f))
             }
             FinanceTab.DIARIOS -> {
-                // Calendário / dia
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(w * 0.12f, h * 0.20f),
@@ -286,7 +392,6 @@ private fun TabVectorIcon(
                 drawLine(color, Offset(w * 0.66f, h * 0.12f), Offset(w * 0.66f, h * 0.24f), strokeWidth = stroke.width, cap = StrokeCap.Round)
             }
             FinanceTab.PARCELAS -> {
-                // Cartão de crédito
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(w * 0.08f, h * 0.22f),
@@ -298,7 +403,6 @@ private fun TabVectorIcon(
                 drawLine(color, Offset(w * 0.22f, h * 0.62f), Offset(w * 0.44f, h * 0.62f), strokeWidth = stroke.width, cap = StrokeCap.Round)
             }
             FinanceTab.INVESTIMENTOS -> {
-                // Gráfico subindo
                 val path = Path().apply {
                     moveTo(w * 0.12f, h * 0.74f)
                     lineTo(w * 0.38f, h * 0.48f)
