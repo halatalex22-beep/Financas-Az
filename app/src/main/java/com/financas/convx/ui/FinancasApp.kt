@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.financas.convx.model.*
+import com.financas.convx.ui.components.GlassChevronIcon
 import com.financas.convx.ui.components.LiquidGlassButton
 import com.financas.convx.ui.components.LiquidGlassChip
 import com.financas.convx.ui.components.LiquidGlassSurface
@@ -100,28 +101,28 @@ fun FinancasApp(
                         ) {
                             LiquidGlassButton(
                                 onClick = { currentScreen = AppScreen.MENU },
-                                modifier = Modifier.size(42.dp),
+                                modifier = Modifier.size(46.dp),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Box(Modifier.width(16.dp).height(1.8.dp).background(ConvxColors.TextPrimary, CircleShape))
-                                    Box(Modifier.width(16.dp).height(1.8.dp).background(ConvxColors.TextPrimary, CircleShape))
+                                    Box(Modifier.width(17.dp).height(2.dp).background(ConvxColors.TextPrimary, CircleShape))
+                                    Box(Modifier.width(17.dp).height(2.dp).background(ConvxColors.TextPrimary, CircleShape))
                                 }
                             }
 
                             Text(
                                 text = "Finanças Az",
-                                fontSize = 16.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = ConvxColors.TextPrimary
                             )
 
                             LiquidGlassButton(
                                 onClick = { currentScreen = AppScreen.OPTIONS },
-                                modifier = Modifier.size(42.dp),
+                                modifier = Modifier.size(46.dp),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text("•••", color = ConvxColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("•••", color = ConvxColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -139,11 +140,11 @@ fun FinancasApp(
                                 LiquidGlassButton(
                                     onClick = { activeTab = tab },
                                     isActive = isActive,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp)
                                 ) {
                                     Text(
                                         text = tab.label,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.5.sp,
                                         maxLines = 1,
                                         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isActive) ConvxColors.ActiveText else ConvxColors.TextPrimary
@@ -165,10 +166,14 @@ fun FinancasApp(
                                     if (currentMonth == 0) { currentMonth = 11; currentYear-- }
                                     else currentMonth--
                                 },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(44.dp),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text("‹", color = ConvxColors.TextPrimary, fontSize = 20.sp)
+                                GlassChevronIcon(
+                                    pointsRight = false,
+                                    color = ConvxColors.TextPrimary,
+                                    size = 19.dp
+                                )
                             }
 
                             Text(
@@ -183,10 +188,14 @@ fun FinancasApp(
                                     if (currentMonth == 11) { currentMonth = 0; currentYear++ }
                                     else currentMonth++
                                 },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(44.dp),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text("›", color = ConvxColors.TextPrimary, fontSize = 20.sp)
+                                GlassChevronIcon(
+                                    pointsRight = true,
+                                    color = ConvxColors.TextPrimary,
+                                    size = 19.dp
+                                )
                             }
                         }
                     }
@@ -614,7 +623,7 @@ fun FinancasApp(
                     }
 
                     Text(
-                        "Finanças Az · v1.0.3",
+                        "Finanças Az · v1.0.4",
                         fontSize = 12.sp,
                         color = ConvxColors.TextMuted,
                         textAlign = TextAlign.Center,
