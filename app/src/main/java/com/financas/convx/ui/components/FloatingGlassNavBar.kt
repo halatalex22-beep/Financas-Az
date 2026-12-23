@@ -49,9 +49,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastCoerceAtMost
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
@@ -73,20 +75,24 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.sign
+import kotlin.math.sin
+import kotlin.math.tanh
 
 private val LocalTabScale = staticCompositionLocalOf { { 1f } }
 
 /**
- * Dock inferior flutuante Liquid Glass refinado (estilo Convx / iOS 26):
- * - Lente mais espessa e cristalina com refração real + aberração cromática
- * - Feedback tátil (haptic) ao trocar ou arrastar entre abas
- * - Cor de destaque dinâmica acompanhando a configuração do tema
+ * Dock inferior flutuante Liquid Glass estilo iOS 26 / Convx:
+ * - Esquerda: cápsula principal com as 4 abas e lente arrastável com aberração cromática
+ * - Direita (separado): botão circular flutuante Liquid Glass do Perfil / Minha Conta
  */
 @Composable
 fun FloatingGlassNavBar(
     activeTab: FinanceTab,
     onSelectTab: (FinanceTab) -> Unit,
+    onOpenProfile: () -> Unit,
     backdrop: Backdrop,
     hapticsEnabled: Boolean = true,
     modifier: Modifier = Modifier
@@ -99,250 +105,365 @@ fun FloatingGlassNavBar(
 
     val accentColor = ConvxColors.Accent
     val containerColor = if (isLightTheme) {
-        Color(0xFFFFFFFF).copy(alpha = 0.52f)
+        Color(0xFFFFFFFF).copy(alpha = 0.54f)
     } else {
         Color(0xFF14161D).copy(alpha = 0.42f)
     }
-    val baseIconColor = if (isLightTheme) Color(0xFF1C202B) else Color.White.copy(alpha = 0.78f)
+    val baseIconColor = if (isLightTheme) Color(0xFF1C202B) else Color.White.copy(alpha = 0.80f)
 
     val tabsBackdrop = rememberLayerBackdrop()
 
-    BoxWithConstraints(
+    Row(
         modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.CenterStart
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val density = LocalDensity.current
-        val tabWidth = with(density) {
-            (constraints.maxWidth.toFloat() - 10f.dp.toPx()) / tabsCount
-        }
+        // Cápsula principal de navegação (esquerda)
+        BoxWithConstraints(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val density = LocalDensity.current
+            val tabWidth = with(density) {
+                (constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount
+            }
 
-        val offsetAnimation = remember { Animatable(0f) }
-        val panelOffset by remember(density) {
-            derivedStateOf {
-                val fraction = (offsetAnimation.value / constraints.maxWidth.coerceAtLeast(1)).fastCoerceIn(-1f, 1f)
-                with(density) {
-                    5f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
+            val offsetAnimation = remember { Animatable(0f) }
+            val panelOffset by remember(density) {
+                derivedStateOf {
+                    val fraction = (offsetAnimation.value / constraints.maxWidth.coerceAtLeast(1)).fastCoerceIn(-1f, 1f)
+                    with(density) {
+                        5f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
+                    }
                 }
             }
-        }
 
-        val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-        val animationScope = rememberCoroutineScope()
-        var currentIndex by remember { mutableIntStateOf(selectedIndex) }
-        var lastHapticIndex by remember { mutableIntStateOf(selectedIndex) }
+            val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+            val animationScope = rememberCoroutineScope()
+            var currentIndex by remember { mutableIntStateOf(selectedIndex) }
+            var lastHapticIndex by remember { mutableIntStateOf(selectedIndex) }
 
-        val dampedDragAnimation = remember(animationScope) {
-            DampedDragAnimation(
-                animationScope = animationScope,
-                initialValue = selectedIndex.toFloat(),
-                valueRange = 0f..(tabsCount - 1).toFloat(),
-                visibilityThreshold = 0.001f,
-                initialScale = 1f,
-                pressedScale = 82f / 58f,
-                onDragStarted = {},
-                onDragStopped = {
-                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
-                    if (hapticsEnabled && targetIndex != currentIndex) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    currentIndex = targetIndex
-                    animateToValue(targetIndex.toFloat())
-                    onSelectTab(tabs[targetIndex])
-                    animationScope.launch {
-                        offsetAnimation.animateTo(0f, spring(1f, 320f, 0.5f))
-                    }
-                },
-                onDrag = { _, dragAmount ->
-                    val nextVal = (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
-                        .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                    val hovered = nextVal.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
-                    if (hapticsEnabled && hovered != lastHapticIndex) {
-                        lastHapticIndex = hovered
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    updateValue(nextVal)
-                    animationScope.launch {
-                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
-                    }
-                }
-            )
-        }
-
-        LaunchedEffect(selectedIndex) {
-            if (currentIndex != selectedIndex) {
-                currentIndex = selectedIndex
-                lastHapticIndex = selectedIndex
-                dampedDragAnimation.animateToValue(selectedIndex.toFloat())
-            }
-        }
-        LaunchedEffect(dampedDragAnimation) {
-            snapshotFlow { currentIndex }
-                .drop(1)
-                .collectLatest { index ->
-                    dampedDragAnimation.animateToValue(index.toFloat())
-                    onSelectTab(tabs[index])
-                }
-        }
-
-        val interactiveHighlight = remember(animationScope) {
-            InteractiveHighlight(
-                animationScope = animationScope,
-                position = { size, _ ->
-                    Offset(
-                        if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset,
-                        size.height / 2f
-                    )
-                }
-            )
-        }
-
-        val tabsRowContent: @Composable RowScope.() -> Unit = {
-            tabs.forEachIndexed { idx, tab ->
-                LiquidTabCell(
-                    tab = tab,
-                    color = baseIconColor,
-                    onClick = {
-                        if (hapticsEnabled && currentIndex != idx) {
+            val dampedDragAnimation = remember(animationScope) {
+                DampedDragAnimation(
+                    animationScope = animationScope,
+                    initialValue = selectedIndex.toFloat(),
+                    valueRange = 0f..(tabsCount - 1).toFloat(),
+                    visibilityThreshold = 0.001f,
+                    initialScale = 1f,
+                    pressedScale = 78f / 56f,
+                    onDragStarted = {},
+                    onDragStopped = {
+                        val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                        if (hapticsEnabled && targetIndex != currentIndex) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
-                        currentIndex = idx
-                        lastHapticIndex = idx
-                        onSelectTab(tab)
+                        currentIndex = targetIndex
+                        animateToValue(targetIndex.toFloat())
+                        onSelectTab(tabs[targetIndex])
+                        animationScope.launch {
+                            offsetAnimation.animateTo(0f, spring(1f, 320f, 0.5f))
+                        }
+                    },
+                    onDrag = { _, dragAmount ->
+                        val nextVal = (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                        val hovered = nextVal.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                        if (hapticsEnabled && hovered != lastHapticIndex) {
+                            lastHapticIndex = hovered
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        updateValue(nextVal)
+                        animationScope.launch {
+                            offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
+                        }
                     }
                 )
             }
-        }
 
-        // 1. Cápsula base translúcida que refrata o conteúdo da página atrás
-        Row(
-            Modifier
-                .graphicsLayer { translationX = panelOffset }
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { Capsule() },
-                    effects = {
-                        vibrancy()
-                        blur(12f.dp.toPx())
-                        lens(
-                            refractionHeight = 26f.dp.toPx(),
-                            refractionAmount = 26f.dp.toPx(),
-                            depthEffect = true
+            LaunchedEffect(selectedIndex) {
+                if (currentIndex != selectedIndex) {
+                    currentIndex = selectedIndex
+                    lastHapticIndex = selectedIndex
+                    dampedDragAnimation.animateToValue(selectedIndex.toFloat())
+                }
+            }
+            LaunchedEffect(dampedDragAnimation) {
+                snapshotFlow { currentIndex }
+                    .drop(1)
+                    .collectLatest { index ->
+                        dampedDragAnimation.animateToValue(index.toFloat())
+                        onSelectTab(tabs[index])
+                    }
+            }
+
+            val interactiveHighlight = remember(animationScope) {
+                InteractiveHighlight(
+                    animationScope = animationScope,
+                    position = { size, _ ->
+                        Offset(
+                            if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
+                            else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset,
+                            size.height / 2f
                         )
-                    },
-                    highlight = { Highlight.Default.copy(alpha = if (isLightTheme) 0.95f else 0.85f) },
-                    shadow = { Shadow(radius = 22f.dp, alpha = if (isLightTheme) 0.16f else 0.45f) },
-                    innerShadow = { InnerShadow(radius = 8f.dp, alpha = if (isLightTheme) 0.08f else 0.20f) },
-                    layerBlock = {
-                        val progress = dampedDragAnimation.pressProgress
-                        val scale = lerp(1f, 1f + 14f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
-                        scaleX = scale
-                        scaleY = scale
-                    },
-                    onDrawSurface = { drawRect(containerColor) }
+                    }
                 )
-                .then(interactiveHighlight.modifier)
-                .height(68f.dp)
-                .fillMaxWidth()
-                .padding(5f.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = tabsRowContent
-        )
+            }
 
-        // 2. Camada oculta com ícones na cor de destaque (amostrada pela lente)
-        CompositionLocalProvider(
-            LocalTabScale provides { lerp(1f, 1.22f, dampedDragAnimation.pressProgress) }
-        ) {
+            val tabsRowContent: @Composable RowScope.() -> Unit = {
+                tabs.forEachIndexed { idx, tab ->
+                    LiquidTabCell(
+                        tab = tab,
+                        color = baseIconColor,
+                        onClick = {
+                            if (hapticsEnabled && currentIndex != idx) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            currentIndex = idx
+                            lastHapticIndex = idx
+                            onSelectTab(tab)
+                        }
+                    )
+                }
+            }
+
+            // 1. Cápsula base translúcida que refrata o conteúdo atrás
             Row(
                 Modifier
-                    .clearAndSetSemantics {}
-                    .alpha(0f)
-                    .layerBackdrop(tabsBackdrop)
                     .graphicsLayer { translationX = panelOffset }
                     .drawBackdrop(
                         backdrop = backdrop,
                         shape = { Capsule() },
                         effects = {
-                            val progress = dampedDragAnimation.pressProgress
                             vibrancy()
                             blur(12f.dp.toPx())
-                            lens(24f.dp.toPx() * progress, 24f.dp.toPx() * progress)
+                            lens(
+                                refractionHeight = 24f.dp.toPx(),
+                                refractionAmount = 24f.dp.toPx(),
+                                depthEffect = true
+                            )
                         },
-                        highlight = {
+                        highlight = { Highlight.Default.copy(alpha = if (isLightTheme) 0.95f else 0.85f) },
+                        shadow = { Shadow(radius = 22f.dp, alpha = if (isLightTheme) 0.16f else 0.45f) },
+                        innerShadow = { InnerShadow(radius = 8f.dp, alpha = if (isLightTheme) 0.08f else 0.20f) },
+                        layerBlock = {
                             val progress = dampedDragAnimation.pressProgress
-                            Highlight.Default.copy(alpha = progress)
+                            val scale = lerp(1f, 1f + 12f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                            scaleX = scale
+                            scaleY = scale
                         },
                         onDrawSurface = { drawRect(containerColor) }
                     )
                     .then(interactiveHighlight.modifier)
-                    .height(58f.dp)
+                    .height(64f.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 5f.dp)
-                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
+                    .padding(4f.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 content = tabsRowContent
             )
+
+            // 2. Camada oculta com ícones na cor de destaque (amostrada pela lente)
+            CompositionLocalProvider(
+                LocalTabScale provides { lerp(1f, 1.20f, dampedDragAnimation.pressProgress) }
+            ) {
+                Row(
+                    Modifier
+                        .clearAndSetSemantics {}
+                        .alpha(0f)
+                        .layerBackdrop(tabsBackdrop)
+                        .graphicsLayer { translationX = panelOffset }
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { Capsule() },
+                            effects = {
+                                val progress = dampedDragAnimation.pressProgress
+                                vibrancy()
+                                blur(12f.dp.toPx())
+                                lens(22f.dp.toPx() * progress, 22f.dp.toPx() * progress)
+                            },
+                            highlight = {
+                                val progress = dampedDragAnimation.pressProgress
+                                Highlight.Default.copy(alpha = progress)
+                            },
+                            onDrawSurface = { drawRect(containerColor) }
+                        )
+                        .then(interactiveHighlight.modifier)
+                        .height(56f.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 4f.dp)
+                        .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = tabsRowContent
+                )
+            }
+
+            // 3. Lente Liquid Glass deslizável (efeito óptico Convx)
+            Box(
+                Modifier
+                    .padding(horizontal = 4f.dp)
+                    .graphicsLayer {
+                        translationX =
+                            if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
+                            else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                    }
+                    .then(interactiveHighlight.gestureModifier)
+                    .then(dampedDragAnimation.modifier)
+                    .drawBackdrop(
+                        backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+                        shape = { Capsule() },
+                        effects = {
+                            val progress = dampedDragAnimation.pressProgress
+                            val factor = lerp(0.58f, 1.08f, progress)
+                            lens(
+                                refractionHeight = 11f.dp.toPx() * factor,
+                                refractionAmount = 16f.dp.toPx() * factor,
+                                depthEffect = true,
+                                chromaticAberration = true
+                            )
+                        },
+                        highlight = {
+                            val progress = dampedDragAnimation.pressProgress
+                            Highlight.Default.copy(alpha = lerp(0.75f, 1f, progress))
+                        },
+                        shadow = {
+                            val progress = dampedDragAnimation.pressProgress
+                            Shadow(radius = 16f.dp, alpha = lerp(0.24f, 0.9f, progress))
+                        },
+                        innerShadow = {
+                            val progress = dampedDragAnimation.pressProgress
+                            InnerShadow(
+                                radius = 9f.dp * lerp(0.55f, 1f, progress),
+                                alpha = lerp(0.28f, 1f, progress)
+                            )
+                        },
+                        layerBlock = {
+                            scaleX = dampedDragAnimation.scaleX
+                            scaleY = dampedDragAnimation.scaleY
+                            val velocity = dampedDragAnimation.velocity / 10f
+                            scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.22f, 0.22f)
+                            scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.22f, 0.22f)
+                        },
+                        onDrawSurface = {
+                            val progress = dampedDragAnimation.pressProgress
+                            drawRect(
+                                if (isLightTheme) Color.Black.copy(alpha = 0.06f)
+                                else Color.White.copy(alpha = 0.12f),
+                                alpha = 1f - progress * 0.72f
+                            )
+                            drawRect(accentColor.copy(alpha = 0.07f * (1f - progress)))
+                        }
+                    )
+                    .height(56f.dp)
+                    .fillMaxWidth(1f / tabsCount)
+            )
         }
 
-        // 3. Lente Liquid Glass deslizável (efeito óptico Convx!)
-        Box(
-            Modifier
-                .padding(horizontal = 5f.dp)
-                .graphicsLayer {
-                    translationX =
-                        if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+        // Botão circular flutuante de PERFIL separado à direita (estilo iOS 26 / Convx)
+        DetachedProfileGlassButton(
+            onClick = {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
-                .then(interactiveHighlight.gestureModifier)
-                .then(dampedDragAnimation.modifier)
-                .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
-                    shape = { Capsule() },
-                    effects = {
-                        val progress = dampedDragAnimation.pressProgress
-                        val factor = lerp(0.58f, 1.08f, progress)
-                        lens(
-                            refractionHeight = 11f.dp.toPx() * factor,
-                            refractionAmount = 16f.dp.toPx() * factor,
-                            depthEffect = true,
-                            chromaticAberration = true
-                        )
-                    },
-                    highlight = {
-                        val progress = dampedDragAnimation.pressProgress
-                        Highlight.Default.copy(alpha = lerp(0.75f, 1f, progress))
-                    },
-                    shadow = {
-                        val progress = dampedDragAnimation.pressProgress
-                        Shadow(radius = 16f.dp, alpha = lerp(0.24f, 0.9f, progress))
-                    },
-                    innerShadow = {
-                        val progress = dampedDragAnimation.pressProgress
-                        InnerShadow(
-                            radius = 9f.dp * lerp(0.55f, 1f, progress),
-                            alpha = lerp(0.28f, 1f, progress)
-                        )
-                    },
-                    layerBlock = {
-                        scaleX = dampedDragAnimation.scaleX
-                        scaleY = dampedDragAnimation.scaleY
-                        val velocity = dampedDragAnimation.velocity / 10f
-                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.22f, 0.22f)
-                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.22f, 0.22f)
-                    },
-                    onDrawSurface = {
-                        val progress = dampedDragAnimation.pressProgress
-                        drawRect(
-                            if (isLightTheme) Color.Black.copy(alpha = 0.06f)
-                            else Color.White.copy(alpha = 0.12f),
-                            alpha = 1f - progress * 0.72f
-                        )
-                        drawRect(accentColor.copy(alpha = 0.07f * (1f - progress)))
-                    }
-                )
-                .height(58f.dp)
-                .fillMaxWidth(1f / tabsCount)
+                onOpenProfile()
+            },
+            backdrop = backdrop,
+            isLightTheme = isLightTheme,
+            iconColor = baseIconColor
         )
+    }
+}
+
+@Composable
+private fun DetachedProfileGlassButton(
+    onClick: () -> Unit,
+    backdrop: Backdrop,
+    isLightTheme: Boolean,
+    iconColor: Color
+) {
+    val animationScope = rememberCoroutineScope()
+    val interactiveHighlight = remember(animationScope) {
+        InteractiveHighlight(animationScope = animationScope)
+    }
+    val surfaceColor = if (isLightTheme) {
+        Color(0xFFFFFFFF).copy(alpha = 0.54f)
+    } else {
+        Color(0xFF14161D).copy(alpha = 0.42f)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { Capsule() },
+                effects = {
+                    vibrancy()
+                    blur(12f.dp.toPx())
+                    lens(
+                        refractionHeight = 20f.dp.toPx(),
+                        refractionAmount = 26f.dp.toPx(),
+                        depthEffect = true,
+                        chromaticAberration = true
+                    )
+                },
+                highlight = { Highlight.Default.copy(alpha = if (isLightTheme) 0.95f else 0.88f) },
+                shadow = { Shadow(radius = 22f.dp, alpha = if (isLightTheme) 0.16f else 0.45f) },
+                innerShadow = { InnerShadow(radius = 8f.dp, alpha = if (isLightTheme) 0.08f else 0.22f) },
+                layerBlock = {
+                    val width = size.width
+                    val height = size.height
+                    val progress = interactiveHighlight.pressProgress
+                    val scale = lerp(1f, 1.12f, progress)
+                    val maxOffset = size.minDimension.coerceAtLeast(1f)
+                    val offset = interactiveHighlight.offset
+                    translationX = maxOffset * tanh(0.06f * offset.x / maxOffset)
+                    translationY = maxOffset * tanh(0.06f * offset.y / maxOffset)
+                    val maxDragScale = 5f.dp.toPx() / height.coerceAtLeast(1f)
+                    val angle = atan2(offset.y, offset.x)
+                    scaleX = scale + maxDragScale * abs(cos(angle) * offset.x / size.maxDimension.coerceAtLeast(1f)) * (width / height.coerceAtLeast(1f)).fastCoerceAtMost(1f)
+                    scaleY = scale + maxDragScale * abs(sin(angle) * offset.y / size.maxDimension.coerceAtLeast(1f)) * (height / width.coerceAtLeast(1f)).fastCoerceAtMost(1f)
+                },
+                onDrawSurface = { drawRect(surfaceColor) }
+            )
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .then(interactiveHighlight.modifier)
+            .then(interactiveHighlight.gestureModifier),
+        contentAlignment = Alignment.Center
+    ) {
+        ProfileVectorIcon(color = iconColor, modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun ProfileVectorIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Cabeça
+        drawCircle(
+            color = color,
+            radius = w * 0.19f,
+            center = Offset(w * 0.50f, h * 0.31f),
+            style = stroke
+        )
+        // Ombros / corpo
+        val shoulders = Path().apply {
+            moveTo(w * 0.17f, h * 0.84f)
+            cubicTo(
+                w * 0.17f, h * 0.62f,
+                w * 0.83f, h * 0.62f,
+                w * 0.83f, h * 0.84f
+            )
+        }
+        drawPath(shoulders, color = color, style = stroke)
     }
 }
 
@@ -369,16 +490,18 @@ private fun RowScope.LiquidTabCell(
                 scaleX = s
                 scaleY = s
             },
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        TabVectorIcon(tab = tab, color = color, modifier = Modifier.size(22.dp))
+        TabVectorIcon(tab = tab, color = color, modifier = Modifier.size(20.dp))
         Text(
             text = tab.label,
-            fontSize = 10.5.sp,
+            fontSize = 9.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = color,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
         )
     }
 }
@@ -392,7 +515,7 @@ private fun TabVectorIcon(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(width = 1.95.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
 
         when (tab) {
             FinanceTab.ORCAMENTO -> {

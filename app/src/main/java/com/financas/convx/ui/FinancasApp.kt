@@ -552,73 +552,65 @@ fun FinancasApp(
                             }
                         }
 
-                        // TOPO FLUTUANTE COM DYNAMIC-ISLAND DE ATUALIZAÇÃO (nunca mais sobrepõe o mês!)
-                        Row(
+                        // TOPO LIMPO ESTILO iOS / CONVX (título Finanças Az à esquerda, sem botão '=')
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
                                 .statusBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
-                            LiquidGlassButton(
-                                onClick = { currentScreen = AppScreen.ACCOUNT },
-                                backdrop = contentBackdrop,
-                                modifier = Modifier.size(48.dp),
-                                contentPadding = PaddingValues(0.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Box(Modifier.width(17.dp).height(2.dp).background(ConvxColors.TextPrimary, CircleShape))
-                                    Box(Modifier.width(17.dp).height(2.dp).background(ConvxColors.TextPrimary, CircleShape))
+                                Text(
+                                    text = "Finanças Az",
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.5).sp,
+                                    color = ConvxColors.TextPrimary,
+                                    modifier = Modifier.padding(start = 4.dp)
+                                )
+
+                                LiquidGlassButton(
+                                    onClick = { currentScreen = AppScreen.OPTIONS },
+                                    backdrop = contentBackdrop,
+                                    modifier = Modifier.size(46.dp),
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Text("•••", color = ConvxColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
 
-                            AnimatedContent(
-                                targetState = showRefreshPill,
-                                transitionSpec = {
-                                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.88f)) togetherWith
-                                            (fadeOut(tween(150)) + scaleOut(targetScale = 0.88f))
-                                },
-                                label = "header_center_morph"
-                            ) { refreshingBanner ->
-                                if (refreshingBanner) {
-                                    GlassRefreshPill(
-                                        isRefreshing = isRefreshing,
-                                        justRefreshed = justRefreshed,
-                                        pullProgress = pullFraction.coerceIn(0f, 1f),
-                                        backdrop = contentBackdrop
-                                    )
-                                } else {
-                                    Text(
-                                        text = "Finanças Az",
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = ConvxColors.TextPrimary
-                                    )
-                                }
-                            }
-
-                            LiquidGlassButton(
-                                onClick = { currentScreen = AppScreen.OPTIONS },
-                                backdrop = contentBackdrop,
-                                modifier = Modifier.size(48.dp),
-                                contentPadding = PaddingValues(0.dp)
+                            // Cápsula Dynamic-Island Liquid Glass ao atualizar
+                            AnimatedVisibility(
+                                visible = showRefreshPill,
+                                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.88f),
+                                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.88f),
+                                modifier = Modifier.align(Alignment.Center)
                             ) {
-                                Text("•••", color = ConvxColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                GlassRefreshPill(
+                                    isRefreshing = isRefreshing,
+                                    justRefreshed = justRefreshed,
+                                    pullProgress = pullFraction.coerceIn(0f, 1f),
+                                    backdrop = contentBackdrop
+                                )
                             }
                         }
 
-                        // DOCK INFERIOR FLUTUANTE LIQUID GLASS (estilo Convx!)
+                        // DOCK INFERIOR FLUTUANTE LIQUID GLASS + PERFIL SEPARADO (estilo Convx!)
                         FloatingGlassNavBar(
                             activeTab = activeTab,
                             onSelectTab = { activeTab = it },
+                            onOpenProfile = { currentScreen = AppScreen.ACCOUNT },
                             backdrop = contentBackdrop,
                             hapticsEnabled = settings.hapticsEnabled,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .padding(horizontal = 14.dp, vertical = 14.dp)
                         )
                     }
                 }
@@ -1013,7 +1005,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.1.1 · Dados salvos localmente",
+                            "Finanças Az · v1.2.0 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
