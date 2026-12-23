@@ -1,6 +1,13 @@
 package com.financas.convx.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.financas.convx.model.*
+import com.financas.convx.ui.components.FloatingGlassNavBar
 import com.financas.convx.ui.components.GlassChevronIcon
 import com.financas.convx.ui.components.LiquidGlassButton
 import com.financas.convx.ui.components.LiquidGlassChip
@@ -84,14 +92,15 @@ fun FinancasApp(
     ) {
         when (currentScreen) {
             AppScreen.HOME -> {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 112.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
                     // Header
                     item {
                         Row(
@@ -623,7 +632,7 @@ fun FinancasApp(
                     }
 
                     Text(
-                        "Finanças Az · v1.0.4",
+                        "Finanças Az · v1.0.5",
                         fontSize = 12.sp,
                         color = ConvxColors.TextMuted,
                         textAlign = TextAlign.Center,
