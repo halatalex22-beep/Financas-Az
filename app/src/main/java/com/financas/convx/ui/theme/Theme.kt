@@ -41,8 +41,8 @@ val DarkAzPalette = AzPalette(
     textPrimary = Color(0xFFF5F5F7),
     textSecondary = Color(0xFFA0A4B0),
     textMuted = Color(0xFF6B7080),
-    activeBg = Color(0xFFFFFFFF),
-    activeText = Color(0xFF000000)
+    activeBg = Color(0xFF0A84FF),
+    activeText = Color(0xFFFFFFFF)
 )
 
 val LightAzPalette = AzPalette(

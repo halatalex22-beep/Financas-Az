@@ -138,79 +138,62 @@ fun LiquidGlassButton(
 
     val bgBrush = if (isActive) {
         if (isDark) {
-            Brush.linearGradient(
+            Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.98f),
-                    Color(0xFFE5EAF5).copy(alpha = 0.92f)
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(0f, 140f)
+                    Color(0xFF1E90FF).copy(alpha = 0.92f),
+                    Color(0xFF0A7AFF).copy(alpha = 0.82f)
+                )
             )
         } else {
-            Brush.linearGradient(
+            Brush.verticalGradient(
                 colors = listOf(
                     Color(0xFF232734),
                     Color(0xFF0E1016)
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(0f, 140f)
+                )
             )
         }
     } else if (isDark) {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (isPressed) 0.24f else 0.16f),
-                Color.White.copy(alpha = if (isPressed) 0.10f else 0.06f),
-                Color.White.copy(alpha = if (isPressed) 0.18f else 0.11f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(220f, 220f)
+                Color.White.copy(alpha = if (isPressed) 0.18f else 0.12f),
+                Color.White.copy(alpha = if (isPressed) 0.10f else 0.06f)
+            )
         )
     } else {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
                 Color.White.copy(alpha = if (isPressed) 0.98f else 0.94f),
-                Color(0xFFF3F4F8).copy(alpha = if (isPressed) 0.88f else 0.78f),
-                Color.White.copy(alpha = if (isPressed) 0.96f else 0.90f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(220f, 220f)
+                Color(0xFFF3F4F8).copy(alpha = if (isPressed) 0.88f else 0.80f)
+            )
         )
     }
 
     val borderBrush = if (isActive) {
         if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(Color.White, Color.White.copy(alpha = 0.55f)),
-                start = Offset(0f, 0f),
-                end = Offset(180f, 180f)
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.42f),
+                    Color.White.copy(alpha = 0.10f)
+                )
             )
         } else {
-            Brush.linearGradient(
-                colors = listOf(Color.White.copy(alpha = 0.35f), Color(0xFF11131A)),
-                start = Offset(0f, 0f),
-                end = Offset(180f, 180f)
+            Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.28f), Color(0xFF11131A))
             )
         }
     } else if (isDark) {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.52f),
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.32f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(180f, 180f)
+                Color.White.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.05f)
+            )
         )
     } else {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
                 Color.White,
-                Color.Black.copy(alpha = 0.07f),
-                Color.Black.copy(alpha = 0.14f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(180f, 180f)
+                Color.Black.copy(alpha = 0.08f)
+            )
         )
     }
 
@@ -226,7 +209,7 @@ fun LiquidGlassButton(
             )
             .clip(shape)
             .background(brush = bgBrush)
-            .border(width = 1.2.dp, brush = borderBrush, shape = shape)
+            .border(width = 0.75.dp, brush = borderBrush, shape = shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
