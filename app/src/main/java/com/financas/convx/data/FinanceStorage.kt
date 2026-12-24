@@ -2,6 +2,7 @@ package com.financas.convx.data
 
 import android.content.Context
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import com.financas.convx.model.*
 import com.financas.convx.ui.theme.AccentPreset
@@ -523,5 +524,78 @@ class FinanceStorage(context: Context) {
         current.add(0, capture)
         savePendingCaptures(current)
         return true
+    }
+
+    // -------------------------------------------------------------------------
+    // Foto de Perfil Local (Galeria)
+    // -------------------------------------------------------------------------
+
+    private fun avatarFile(): java.io.File = java.io.File(appContext.filesDir, "profile_avatar.jpg")
+
+    fun saveProfileAvatar(uri: android.net.Uri): Boolean = runCatching {
+        // 1. Lê apenas as dimensões para calcular amostragem segura (evita OOM em fotos grandes)
+        val boundsOpts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        appContext.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, boundsOpts)
+        }
+        val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight).coerceAtLeast(1)
+        var sample = 1
+        while (maxDim / sample > 720) sample *= 2
+
+        val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = appContext.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, decodeOpts)
+        } ?: return false
+
+        // 2. Corrige orientação EXIF (evita fotos de câmera deitadas)
+        val rotationDegrees = runCatching {
+            appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                when (
+                    android.media.ExifInterface(stream).getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL
+                    )
+                ) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        }.getOrDefault(0f)
+
+        val oriented = if (rotationDegrees != 0f) {
+            val matrix = android.graphics.Matrix().apply { postRotate(rotationDegrees) }
+            android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        } else {
+            decoded
+        }
+
+        // 3. Recorte quadrado centralizado + redimensionamento para 360x360
+        val side = minOf(oriented.width, oriented.height)
+        val x = (oriented.width - side) / 2
+        val y = (oriented.height - side) / 2
+        val square = android.graphics.Bitmap.createBitmap(oriented, x, y, side, side)
+        val finalBmp = android.graphics.Bitmap.createScaledBitmap(square, 360, 360, true)
+
+        avatarFile().outputStream().use { out ->
+            finalBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
+        }
+        if (square !== oriented) square.recycle()
+        if (finalBmp !== square) finalBmp.recycle()
+        if (oriented !== decoded) oriented.recycle()
+        decoded.recycle()
+        true
+    }.getOrDefault(false)
+
+    fun loadProfileAvatarBitmap(): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+        val f = avatarFile()
+        if (!f.exists()) return null
+        val bmp = android.graphics.BitmapFactory.decodeFile(f.absolutePath) ?: return null
+        bmp.asImageBitmap()
+    }.getOrNull()
+
+    fun clearProfileAvatar() {
+        runCatching { avatarFile().delete() }
     }
 }

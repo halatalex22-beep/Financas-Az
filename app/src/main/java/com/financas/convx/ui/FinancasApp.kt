@@ -395,6 +395,20 @@ fun FinancasApp(
         }
     }
 
+    var avatarBitmap by remember { mutableStateOf(storage.loadProfileAvatarBitmap()) }
+    val pickAvatarLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            if (storage.saveProfileAvatar(uri)) {
+                avatarBitmap = storage.loadProfileAvatarBitmap()
+                showToast("Foto de perfil atualizada ✓")
+            } else {
+                showToast("Não foi possível carregar essa imagem.")
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (settings.dueRemindersEnabled) {
             DueReminderManager.checkAndNotify(context, notifyEvenIfEmpty = false)
@@ -1570,6 +1584,7 @@ fun FinancasApp(
                             onOpenProfile = { currentScreen = AppScreen.ACCOUNT },
                             backdrop = contentBackdrop,
                             hapticsEnabled = settings.hapticsEnabled,
+                            avatarBitmap = avatarBitmap,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
@@ -1596,7 +1611,7 @@ fun FinancasApp(
                     val openInstallments = installments.count { it.paid < it.total }
 
                     FullScreenPage(title = "Minha Conta", onBack = { currentScreen = AppScreen.HOME }) {
-                        // Card de Perfil com Avatar Liquid Glass
+                        // Card de Perfil com Avatar Liquid Glass (foto da galeria ou iniciais)
                         LiquidGlassSurface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(26.dp),
@@ -1611,7 +1626,7 @@ fun FinancasApp(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(76.dp)
+                                        .size(84.dp)
                                         .clip(CircleShape)
                                         .background(
                                             Brush.linearGradient(
@@ -1621,15 +1636,55 @@ fun FinancasApp(
                                                 )
                                             )
                                         )
-                                        .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                                        .border(1.8.dp, Color.White.copy(alpha = 0.40f), CircleShape)
+                                        .clickable { pickAvatarLauncher.launch("image/*") },
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    if (avatarBitmap != null) {
+                                        androidx.compose.foundation.Image(
+                                            bitmap = avatarBitmap!!,
+                                            contentDescription = "Foto de perfil",
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Text(
+                                            text = initials,
+                                            fontSize = 28.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        text = initials,
-                                        fontSize = 26.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        text = if (avatarBitmap != null) "Alterar foto" else "Escolher foto da galeria",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = ConvxColors.Accent,
+                                        modifier = Modifier.clickable { pickAvatarLauncher.launch("image/*") }
                                     )
+                                    if (avatarBitmap != null) {
+                                        Text(
+                                            text = "·",
+                                            fontSize = 12.5.sp,
+                                            color = ConvxColors.TextMuted
+                                        )
+                                        Text(
+                                            text = "Remover",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = ConvxColors.AccentCoral,
+                                            modifier = Modifier.clickable {
+                                                storage.clearProfileAvatar()
+                                                avatarBitmap = null
+                                                showToast("Foto de perfil removida")
+                                            }
+                                        )
+                                    }
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(settings.userName, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ConvxColors.TextPrimary)
@@ -2145,7 +2200,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.6.0 · Dados salvos localmente",
+                            "Finanças Az · v1.6.1 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,

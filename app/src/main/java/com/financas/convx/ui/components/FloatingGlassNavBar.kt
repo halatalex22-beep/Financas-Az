@@ -95,6 +95,7 @@ fun FloatingGlassNavBar(
     onOpenProfile: () -> Unit,
     backdrop: Backdrop,
     hapticsEnabled: Boolean = true,
+    avatarBitmap: androidx.compose.ui.graphics.ImageBitmap? = null,
     modifier: Modifier = Modifier
 ) {
     val isLightTheme = !ConvxColors.IsDark
@@ -367,7 +368,8 @@ fun FloatingGlassNavBar(
             },
             backdrop = backdrop,
             isLightTheme = isLightTheme,
-            iconColor = baseIconColor
+            iconColor = baseIconColor,
+            avatarBitmap = avatarBitmap
         )
     }
 }
@@ -377,7 +379,8 @@ private fun DetachedProfileGlassButton(
     onClick: () -> Unit,
     backdrop: Backdrop,
     isLightTheme: Boolean,
-    iconColor: Color
+    iconColor: Color,
+    avatarBitmap: androidx.compose.ui.graphics.ImageBitmap? = null
 ) {
     val animationScope = rememberCoroutineScope()
     val interactiveHighlight = remember(animationScope) {
@@ -434,7 +437,18 @@ private fun DetachedProfileGlassButton(
             .then(interactiveHighlight.gestureModifier),
         contentAlignment = Alignment.Center
     ) {
-        ProfileVectorIcon(color = iconColor, modifier = Modifier.size(24.dp))
+        if (avatarBitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = avatarBitmap,
+                contentDescription = "Foto de perfil",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+            )
+        } else {
+            ProfileVectorIcon(color = iconColor, modifier = Modifier.size(24.dp))
+        }
     }
 }
 
