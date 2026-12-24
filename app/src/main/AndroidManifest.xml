@@ -18,11 +18,26 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <receiver
             android:name=".notifications.DueReminderReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".widget.FinancasWidgetProvider"
+            android:exported="true"
+            android:label="Finanças Az · Saldo">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/financas_widget_info" />
+        </receiver>
 
         <service
             android:name=".notifications.BankNotificationListener"

@@ -26,7 +26,12 @@ data class UserSettings(
 )
 
 class FinanceStorage(context: Context) {
-    private val prefs = context.getSharedPreferences("financas_az_prefs", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("financas_az_prefs", Context.MODE_PRIVATE)
+
+    private fun refreshWidget() {
+        runCatching { com.financas.convx.widget.FinancasWidgetProvider.updateAll(appContext) }
+    }
 
     fun loadSettings(): UserSettings {
         val accentName = prefs.getString("accent", AccentPreset.BLUE.name) ?: AccentPreset.BLUE.name
@@ -66,6 +71,7 @@ class FinanceStorage(context: Context) {
             .putBoolean("auto_repeat_fixed", s.autoRepeatFixed)
             .putBoolean("auto_save_bank_captures", s.autoSaveBankCaptures)
             .apply()
+        refreshWidget()
     }
 
     private fun hashPassword(raw: String): String {
@@ -122,7 +128,8 @@ class FinanceStorage(context: Context) {
                 isPending = o.optBoolean("isPending", false),
                 monthKey = o.optString("monthKey", ""),
                 wallet = WalletAccount.entries.firstOrNull { it.name == o.optString("wallet") } ?: WalletAccount.PIX,
-                dueDay = if (due in 1..31) due else null
+                dueDay = if (due in 1..31) due else null,
+                notes = o.optString("notes", "")
             )
         }
     }.getOrDefault(emptyList())
@@ -141,9 +148,11 @@ class FinanceStorage(context: Context) {
                 put("monthKey", e.monthKey)
                 put("wallet", e.wallet.name)
                 if (e.dueDay != null) put("dueDay", e.dueDay)
+                if (e.notes.isNotBlank()) put("notes", e.notes)
             })
         }
         prefs.edit().putString("entries_json", arr.toString()).apply()
+        refreshWidget()
     }
 
     fun loadDaily(): List<DailyExpense> {
@@ -255,6 +264,64 @@ class FinanceStorage(context: Context) {
         prefs.edit().putString("investments_json", arr.toString()).apply()
     }
 
+    fun loadGoals(): List<SavingsGoal> {
+        val raw = prefs.getString("goals_json", null) ?: return emptyList()
+        return parseGoals(raw)
+    }
+
+    private fun parseGoals(raw: String): List<SavingsGoal> = runCatching {
+        val arr = JSONArray(raw)
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            SavingsGoal(
+                id = o.getString("id"),
+                name = o.getString("name"),
+                targetAmount = o.optDouble("targetAmount", 0.0),
+                savedAmount = o.optDouble("savedAmount", 0.0),
+                color = Color(o.optInt("color", Color(0xFF0A84FF).toArgb()))
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveGoals(list: List<SavingsGoal>) {
+        val arr = JSONArray()
+        list.forEach { g ->
+            arr.put(JSONObject().apply {
+                put("id", g.id)
+                put("name", g.name)
+                put("targetAmount", g.targetAmount)
+                put("savedAmount", g.savedAmount)
+                put("color", g.color.toArgb())
+            })
+        }
+        prefs.edit().putString("goals_json", arr.toString()).apply()
+    }
+
+    fun loadCategoryLimits(): Map<Category, Double> {
+        val raw = prefs.getString("category_limits_json", null) ?: return emptyMap()
+        return parseCategoryLimits(raw)
+    }
+
+    private fun parseCategoryLimits(raw: String): Map<Category, Double> = runCatching {
+        val obj = JSONObject(raw)
+        val out = mutableMapOf<Category, Double>()
+        Category.entries.forEach { cat ->
+            if (obj.has(cat.name)) {
+                val v = obj.optDouble(cat.name, 0.0)
+                if (v > 0.0) out[cat] = v
+            }
+        }
+        out
+    }.getOrDefault(emptyMap())
+
+    fun saveCategoryLimits(limits: Map<Category, Double>) {
+        val obj = JSONObject()
+        limits.forEach { (cat, value) ->
+            if (value > 0.0) obj.put(cat.name, value)
+        }
+        prefs.edit().putString("category_limits_json", obj.toString()).apply()
+    }
+
     // -------------------------------------------------------------------------
     // Backup Completo JSON & Exportação CSV
     // -------------------------------------------------------------------------
@@ -262,12 +329,14 @@ class FinanceStorage(context: Context) {
     fun exportAllToJson(): String {
         val root = JSONObject()
         root.put("app", "FinancasAz")
-        root.put("version", "1.4.0")
+        root.put("version", "1.6.0")
         root.put("exportedAt", System.currentTimeMillis())
         root.put("entries", JSONArray(prefs.getString("entries_json", "[]") ?: "[]"))
         root.put("daily", JSONArray(prefs.getString("daily_json", "[]") ?: "[]"))
         root.put("installments", JSONArray(prefs.getString("installments_json", "[]") ?: "[]"))
         root.put("investments", JSONArray(prefs.getString("investments_json", "[]") ?: "[]"))
+        root.put("goals", JSONArray(prefs.getString("goals_json", "[]") ?: "[]"))
+        root.put("categoryLimits", JSONObject(prefs.getString("category_limits_json", "{}") ?: "{}"))
         val s = loadSettings()
         root.put("settings", JSONObject().apply {
             put("userName", s.userName)
@@ -293,6 +362,12 @@ class FinanceStorage(context: Context) {
         }
         if (root.has("investments")) {
             saveInvestments(parseInvestments(root.getJSONArray("investments").toString()))
+        }
+        if (root.has("goals")) {
+            saveGoals(parseGoals(root.getJSONArray("goals").toString()))
+        }
+        if (root.has("categoryLimits")) {
+            saveCategoryLimits(parseCategoryLimits(root.getJSONObject("categoryLimits").toString()))
         }
         if (root.has("settings")) {
             val so = root.getJSONObject("settings")

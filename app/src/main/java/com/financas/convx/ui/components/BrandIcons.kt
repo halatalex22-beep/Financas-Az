@@ -62,6 +62,13 @@ enum class BrandKind(val accent: Color, val bg: Color) {
     ITAU(Color(0xFFFF6200), Color(0xFFEC7000)),
     MERCADO_PAGO(Color(0xFF00B1EA), Color(0xFF009EE3)),
     PICPAY(Color(0xFF21C25E), Color(0xFF11C76F)),
+    C6(Color(0xFF94A3B8), Color(0xFF27272A)),
+    SANTANDER(Color(0xFFEC0000), Color(0xFFEC0000)),
+    BRADESCO(Color(0xFFCC092F), Color(0xFFCC092F)),
+    BB(Color(0xFFEAB308), Color(0xFFEAB308)),
+    CAIXA(Color(0xFF005CA9), Color(0xFF005CA9)),
+    BTG(Color(0xFF2563EB), Color(0xFF1E3A8A)),
+    XP(Color(0xFFF59E0B), Color(0xFF18181B)),
     SHOPEE(Color(0xFFEE4D2D), Color(0xFFEE4D2D)),
     STEAM(Color(0xFF38BDF8), Color(0xFF1B2838)),
     PLAYSTATION(Color(0xFF2563EB), Color(0xFF003791)),
@@ -124,6 +131,13 @@ fun detectBrand(title: String, fallbackCategory: Category? = null): BrandKind {
         "itau" in t -> BrandKind.ITAU
         "mercado pago" in t || "mercado livre" in t || "meli" in t -> BrandKind.MERCADO_PAGO
         "picpay" in t -> BrandKind.PICPAY
+        "c6" in t -> BrandKind.C6
+        "santander" in t -> BrandKind.SANTANDER
+        "bradesco" in t -> BrandKind.BRADESCO
+        "banco do brasil" in t || t == "bb" || " bb" in t || "bb " in t -> BrandKind.BB
+        "caixa" in t -> BrandKind.CAIXA
+        "btg" in t -> BrandKind.BTG
+        t == "xp" || "xp " in t || " xp" in t -> BrandKind.XP
         "shopee" in t -> BrandKind.SHOPEE
         "steam" in t -> BrandKind.STEAM
         "playstation" in t || "psn" in t || "ps plus" in t -> BrandKind.PLAYSTATION
@@ -210,6 +224,13 @@ fun ServiceIconBadge(
             BrandKind.ITAU -> BrandMonogram("it", brand.accent, size)
             BrandKind.MERCADO_PAGO -> BrandMonogram("MP", brand.accent, size)
             BrandKind.PICPAY -> BrandMonogram("P", brand.accent, size)
+            BrandKind.C6 -> BrandMonogram("C6", monoColor, size)
+            BrandKind.SANTANDER -> BrandMonogram("S", brand.accent, size)
+            BrandKind.BRADESCO -> BrandMonogram("Br", brand.accent, size)
+            BrandKind.BB -> BrandMonogram("BB", brand.accent, size)
+            BrandKind.CAIXA -> BrandMonogram("CX", brand.accent, size)
+            BrandKind.BTG -> BrandMonogram("BTG", brand.accent, size)
+            BrandKind.XP -> BrandMonogram("XP", brand.accent, size)
             BrandKind.SHOPEE -> BrandMonogram("S", brand.accent, size)
             BrandKind.STEAM -> SteamVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.92f))
             BrandKind.PLAYSTATION -> BrandMonogram("PS", Color(0xFF2563EB), size)

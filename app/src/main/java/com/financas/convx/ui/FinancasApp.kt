@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.financas.convx.data.FinanceStorage
+import com.financas.convx.data.PdfReportGenerator
 import com.financas.convx.data.StatementImporter
 import com.financas.convx.data.UserSettings
 import com.financas.convx.model.*
@@ -84,6 +85,7 @@ import com.financas.convx.ui.components.MonthlyComparisonChart
 import com.financas.convx.ui.components.ServiceIconBadge
 import com.financas.convx.ui.theme.AccentPreset
 import com.financas.convx.ui.theme.ConvxColors
+import com.financas.convx.widget.FinancasWidgetProvider
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -126,7 +128,8 @@ private enum class AppScreen {
     ENTRY_FORM,
     DAILY_FORM,
     INSTALLMENT_FORM,
-    INVESTMENT_FORM
+    INVESTMENT_FORM,
+    GOAL_FORM
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,7 +138,8 @@ fun FinancasApp(
     storage: FinanceStorage,
     settings: UserSettings,
     onUpdateSettings: (UserSettings) -> Unit,
-    onRequestBiometricAuth: (onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit = { ok, _ -> ok() }
+    onRequestBiometricAuth: (onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit = { ok, _ -> ok() },
+    initialAction: String? = null
 ) {
     val context = LocalContext.current
     val now = remember { Calendar.getInstance() }
@@ -147,7 +151,14 @@ fun FinancasApp(
     var isRefreshing by remember { mutableStateOf(false) }
     var justRefreshed by remember { mutableStateOf(false) }
     var currentScreen by remember {
-        mutableStateOf(if (settings.isLoggedIn) AppScreen.HOME else AppScreen.WELCOME)
+        mutableStateOf(
+            when {
+                !settings.isLoggedIn -> AppScreen.WELCOME
+                initialAction == FinancasWidgetProvider.ACTION_NEW_ENTRY -> AppScreen.ENTRY_FORM
+                initialAction == FinancasWidgetProvider.ACTION_NEW_DAILY -> AppScreen.DAILY_FORM
+                else -> AppScreen.HOME
+            }
+        )
     }
     var activeTab by remember { mutableStateOf(FinanceTab.ORCAMENTO) }
     var currentMonth by remember { mutableIntStateOf(now.get(Calendar.MONTH)) }
@@ -181,11 +192,15 @@ fun FinancasApp(
     val daily = remember { mutableStateListOf<DailyExpense>().apply { addAll(storage.loadDaily()) } }
     val installments = remember { mutableStateListOf<InstallmentItem>().apply { addAll(storage.loadInstallments()) } }
     val investments = remember { mutableStateListOf<InvestmentItem>().apply { addAll(storage.loadInvestments()) } }
+    val goals = remember { mutableStateListOf<SavingsGoal>().apply { addAll(storage.loadGoals()) } }
+    val categoryLimits = remember { mutableStateMapOf<Category, Double>().apply { putAll(storage.loadCategoryLimits()) } }
 
     fun persistEntries() = storage.saveEntries(entries.toList())
     fun persistDaily() = storage.saveDaily(daily.toList())
     fun persistInstallments() = storage.saveInstallments(installments.toList())
     fun persistInvestments() = storage.saveInvestments(investments.toList())
+    fun persistGoals() = storage.saveGoals(goals.toList())
+    fun persistCategoryLimits() = storage.saveCategoryLimits(categoryLimits.toMap())
 
     fun importFixedFromPreviousMonth(targetYear: Int, targetMonth: Int): Int {
         val targetKey = "$targetYear-$targetMonth"
@@ -361,6 +376,25 @@ fun FinancasApp(
         }
     }
 
+    val exportPdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    PdfReportGenerator.generateMonthlyReport(
+                        output = out,
+                        monthLabel = "${MONTH_NAMES[currentMonth]} de $currentYear",
+                        accountName = settings.userName,
+                        monthEntries = monthEntries,
+                        monthDaily = monthDaily
+                    )
+                }
+                showToast("Relatório PDF salvo com sucesso ✓")
+            }.onFailure { showToast("Erro ao gerar relatório PDF.") }
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (settings.dueRemindersEnabled) {
             DueReminderManager.checkAndNotify(context, notifyEvenIfEmpty = false)
@@ -369,6 +403,11 @@ fun FinancasApp(
     }
 
     var editingEntry by remember { mutableStateOf<BudgetEntry?>(null) }
+    var editingCaptureId by remember { mutableStateOf<String?>(null) }
+    var editingDaily by remember { mutableStateOf<DailyExpense?>(null) }
+    var editingInstallment by remember { mutableStateOf<InstallmentItem?>(null) }
+    var editingInvestment by remember { mutableStateOf<InvestmentItem?>(null) }
+    var editingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
 
     fun maskMoney(value: Double, showSign: Boolean = false): String =
         if (settings.hideValues) "R$ ••••" else formatBRL(value, showSign)
@@ -791,6 +830,45 @@ fun FinancasApp(
 
                                                                             HorizontalDivider(color = ConvxColors.GlassBorderSubtle)
                                                                             MonthlyComparisonChart(points = sixMonthPoints)
+
+                                                                            // Projeção dos próximos 3 meses (Fixos + Parcelas ativas)
+                                                                            val fixedIncomeProj = monthEntries.filter { it.isFixed && it.type == EntryType.INCOME }.sumOf { it.amount }
+                                                                            val fixedExpenseProj = monthEntries.filter { it.isFixed && it.type == EntryType.EXPENSE }.sumOf { it.amount }
+                                                                            if (fixedIncomeProj > 0.0 || fixedExpenseProj > 0.0 || installments.any { it.paid < it.total }) {
+                                                                                HorizontalDivider(color = ConvxColors.GlassBorderSubtle)
+                                                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                                    Text("Projeção (próximos 3 meses)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
+                                                                                    (1..3).forEach { ahead ->
+                                                                                        val cal = Calendar.getInstance().apply {
+                                                                                            set(Calendar.YEAR, currentYear)
+                                                                                            set(Calendar.MONTH, currentMonth)
+                                                                                            add(Calendar.MONTH, ahead)
+                                                                                        }
+                                                                                        val mName = "${MONTH_SHORT[cal.get(Calendar.MONTH)]}/${cal.get(Calendar.YEAR) % 100}"
+                                                                                        val instAhead = installments
+                                                                                            .filter { (it.total - it.paid) >= ahead }
+                                                                                            .sumOf { it.monthlyAmount }
+                                                                                        val committed = fixedExpenseProj + instAhead
+                                                                                        val projBalance = fixedIncomeProj - committed
+                                                                                        Row(
+                                                                                            modifier = Modifier.fillMaxWidth(),
+                                                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                                                            verticalAlignment = Alignment.CenterVertically
+                                                                                        ) {
+                                                                                            Column {
+                                                                                                Text(mName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
+                                                                                                Text("Comprometido: ${maskMoney(committed)}", fontSize = 11.sp, color = ConvxColors.TextMuted)
+                                                                                            }
+                                                                                            Text(
+                                                                                                text = if (fixedIncomeProj > 0.0) maskMoney(projBalance, showSign = true) else maskMoney(-committed),
+                                                                                                fontSize = 13.sp,
+                                                                                                fontWeight = FontWeight.Bold,
+                                                                                                color = if (projBalance >= 0 && fixedIncomeProj > 0.0) ConvxColors.AccentEmerald else ConvxColors.AccentCoral
+                                                                                            )
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
                                                                         }
                                                                     }
                                                                 }
@@ -892,7 +970,8 @@ fun FinancasApp(
                                                                 val matchQuery = searchQuery.isBlank() ||
                                                                     item.title.contains(searchQuery.trim(), ignoreCase = true) ||
                                                                     item.category.label.contains(searchQuery.trim(), ignoreCase = true) ||
-                                                                    item.wallet.label.contains(searchQuery.trim(), ignoreCase = true)
+                                                                    item.wallet.label.contains(searchQuery.trim(), ignoreCase = true) ||
+                                                                    item.notes.contains(searchQuery.trim(), ignoreCase = true)
                                                                 val matchFilter = when (entryFilter) {
                                                                     EntryFilter.ALL -> true
                                                                     EntryFilter.FIXED -> item.isFixed
@@ -930,6 +1009,8 @@ fun FinancasApp(
                                                             } else {
                                                                 filteredEntries.groupBy { it.category }.forEach { (cat, list) ->
                                                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                        val catTotal = list.filter { !it.isPending }.sumOf { it.amount }
+                                                                        val catLimit = categoryLimits[cat]
                                                                         Row(
                                                                             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                                                                             horizontalArrangement = Arrangement.SpaceBetween
@@ -938,12 +1019,33 @@ fun FinancasApp(
                                                                                 Box(Modifier.size(9.dp).background(cat.color, CircleShape))
                                                                                 Text(cat.label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = cat.color)
                                                                             }
-                                                                            val catTotal = list.filter { !it.isPending }.sumOf { it.amount }
                                                                             Text(
-                                                                                if (list.any { it.isPending } && catTotal == 0.0) "a lançar" else maskMoney(catTotal),
+                                                                                text = when {
+                                                                                    list.any { it.isPending } && catTotal == 0.0 -> "a lançar"
+                                                                                    catLimit != null -> "${maskMoney(catTotal)} / ${maskMoney(catLimit)}"
+                                                                                    else -> maskMoney(catTotal)
+                                                                                },
                                                                                 fontSize = 13.sp,
-                                                                                color = ConvxColors.TextSecondary
+                                                                                color = if (catLimit != null && catTotal > catLimit) ConvxColors.AccentCoral else ConvxColors.TextSecondary
                                                                             )
+                                                                        }
+                                                                        if (catLimit != null && catLimit > 0.0) {
+                                                                            val ratio = (catTotal / catLimit).toFloat().coerceIn(0f, 1f)
+                                                                            val barColor = when {
+                                                                                catTotal > catLimit -> ConvxColors.AccentCoral
+                                                                                ratio >= 0.75f -> ConvxColors.AccentAmber
+                                                                                else -> cat.color
+                                                                            }
+                                                                            Box(
+                                                                                Modifier
+                                                                                    .fillMaxWidth()
+                                                                                    .padding(horizontal = 4.dp)
+                                                                                    .height(4.dp)
+                                                                                    .clip(CircleShape)
+                                                                                    .background(ConvxColors.GlassBorderSubtle)
+                                                                            ) {
+                                                                                Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(barColor, CircleShape))
+                                                                            }
                                                                         }
                                                                         LiquidGlassSurface(
                                                                             modifier = Modifier.fillMaxWidth(),
@@ -1016,6 +1118,7 @@ fun FinancasApp(
                                                                                                     .fillMaxWidth()
                                                                                                     .background(ConvxColors.Surface)
                                                                                                     .clickable {
+                                                                                                        editingCaptureId = null
                                                                                                         editingEntry = item
                                                                                                         currentScreen = AppScreen.ENTRY_FORM
                                                                                                     }
@@ -1047,6 +1150,14 @@ fun FinancasApp(
                                                                                                             fontWeight = if (item.isFixed) FontWeight.Bold else FontWeight.Medium,
                                                                                                             color = if (item.isFixed) ConvxColors.Accent else ConvxColors.TextMuted
                                                                                                         )
+                                                                                                        if (item.notes.isNotBlank()) {
+                                                                                                            Text(
+                                                                                                                text = item.notes,
+                                                                                                                fontSize = 11.sp,
+                                                                                                                color = ConvxColors.TextMuted,
+                                                                                                                maxLines = 1
+                                                                                                            )
+                                                                                                        }
                                                                                                     }
                                                                                                 }
                                                                                                 AnimatedContent(
@@ -1091,7 +1202,7 @@ fun FinancasApp(
                                                             )
                                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                                 Text("Registros do mês", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = ConvxColors.TextPrimary)
-                                                                LiquidGlassButton(onClick = { currentScreen = AppScreen.DAILY_FORM }, isActive = true, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)) {
+                                                                LiquidGlassButton(onClick = { editingDaily = null; currentScreen = AppScreen.DAILY_FORM }, isActive = true, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)) {
                                                                     Text("+ Gasto", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
                                                                 }
                                                             }
@@ -1101,7 +1212,14 @@ fun FinancasApp(
                                                                 LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), tintColor = ConvxColors.Surface, borderColor = ConvxColors.GlassBorderSubtle) {
                                                                     Column {
                                                                         monthDaily.sortedByDescending { it.day }.forEachIndexed { idx, d ->
-                                                                            Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                                            Row(
+                                                                                modifier = Modifier
+                                                                                    .fillMaxWidth()
+                                                                                    .clickable { editingDaily = d; currentScreen = AppScreen.DAILY_FORM }
+                                                                                    .padding(16.dp),
+                                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                                verticalAlignment = Alignment.CenterVertically
+                                                                            ) {
                                                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                                                     ServiceIconBadge(
                                                                                         title = d.title,
@@ -1131,7 +1249,7 @@ fun FinancasApp(
                                                             HeroBalanceCard("PARCELAS NO MÊS", maskMoney(-monthlyTotal), "Restante total: ${maskMoney(remaining)}", maskMoney(0.0), maskMoney(monthlyTotal), 0f, isPositive = false, hideValues = settings.hideValues)
                                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                                 Text("Suas compras", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = ConvxColors.TextPrimary)
-                                                                LiquidGlassButton(onClick = { currentScreen = AppScreen.INSTALLMENT_FORM }, isActive = true, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)) {
+                                                                LiquidGlassButton(onClick = { editingInstallment = null; currentScreen = AppScreen.INSTALLMENT_FORM }, isActive = true, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)) {
                                                                     Text("+ Parcela", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
                                                                 }
                                                             }
@@ -1141,7 +1259,13 @@ fun FinancasApp(
                                                                 LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), tintColor = ConvxColors.Surface, borderColor = ConvxColors.GlassBorderSubtle) {
                                                                     Column {
                                                                         installments.forEachIndexed { idx, p ->
-                                                                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                            Column(
+                                                                                Modifier
+                                                                                    .fillMaxWidth()
+                                                                                    .clickable { editingInstallment = p; currentScreen = AppScreen.INSTALLMENT_FORM }
+                                                                                    .padding(16.dp),
+                                                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                                            ) {
                                                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                                                         ServiceIconBadge(
@@ -1177,10 +1301,10 @@ fun FinancasApp(
                                                         }
 
                                                         FinanceTab.INVESTIMENTOS -> {
-                                                            val totalCurrent = investments.sumOf { it.current }
-                                                            val totalInvested = investments.sumOf { it.invested }
+                                                            val totalCurrent = investments.sumOf { it.current } + goals.sumOf { it.savedAmount }
+                                                            val totalInvested = investments.sumOf { it.invested } + goals.sumOf { it.savedAmount }
                                                             val profit = totalCurrent - totalInvested
-                                                            HeroBalanceCard("PATRIMÔNIO INVESTIDO", maskMoney(totalCurrent), "Lucro acumulado: ${maskMoney(profit, showSign = true)}", maskMoney(totalCurrent), maskMoney(totalInvested), 1f, isPositive = true, hideValues = settings.hideValues)
+                                                            HeroBalanceCard("PATRIMÔNIO & CAIXINHAS", maskMoney(totalCurrent), "Lucro acumulado: ${maskMoney(profit, showSign = true)}", maskMoney(totalCurrent), maskMoney(totalInvested), 1f, isPositive = true, hideValues = settings.hideValues)
                                                             if (investments.isNotEmpty()) {
                                                                 LiquidGlassSurface(
                                                                     modifier = Modifier.fillMaxWidth(),
@@ -1200,9 +1324,61 @@ fun FinancasApp(
                                                                     }
                                                                 }
                                                             }
+
+                                                            // Caixinhas / Metas de Economia
+                                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                                Text("Caixinhas e metas", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = ConvxColors.TextPrimary)
+                                                                LiquidGlassButton(onClick = { editingGoal = null; currentScreen = AppScreen.GOAL_FORM }, isActive = true, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
+                                                                    Text("+ Caixinha", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                                                                }
+                                                            }
+                                                            if (goals.isEmpty()) {
+                                                                EmptyStateCard("Nenhuma caixinha criada", "Crie metas de economia (ex: Reserva, Viagem, Notebook) tocando em + Caixinha.")
+                                                            } else {
+                                                                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), tintColor = ConvxColors.Surface, borderColor = ConvxColors.GlassBorderSubtle) {
+                                                                    Column {
+                                                                        goals.forEachIndexed { idx, g ->
+                                                                            val ratio = if (g.targetAmount > 0) (g.savedAmount / g.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
+                                                                            val pct = (ratio * 100).toInt()
+                                                                            Column(
+                                                                                Modifier
+                                                                                    .fillMaxWidth()
+                                                                                    .clickable { editingGoal = g; currentScreen = AppScreen.GOAL_FORM }
+                                                                                    .padding(16.dp),
+                                                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                                            ) {
+                                                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                                                    Column {
+                                                                                        Text(g.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
+                                                                                        Text("${maskMoney(g.savedAmount)} de ${maskMoney(g.targetAmount)} ($pct%)", fontSize = 12.sp, color = ConvxColors.TextMuted)
+                                                                                    }
+                                                                                    LiquidGlassButton(
+                                                                                        onClick = {
+                                                                                            val i = goals.indexOf(g)
+                                                                                            if (i >= 0) {
+                                                                                                goals[i] = g.copy(savedAmount = g.savedAmount + 50.0)
+                                                                                                persistGoals()
+                                                                                                showToast("+R$ 50 guardado em ${g.name} ✓")
+                                                                                            }
+                                                                                        },
+                                                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                                                                    ) {
+                                                                                        Text("+ R$ 50", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ConvxColors.AccentEmerald)
+                                                                                    }
+                                                                                }
+                                                                                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(ConvxColors.GlassBorderSubtle)) {
+                                                                                    Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(g.color, CircleShape))
+                                                                                }
+                                                                            }
+                                                                            if (idx < goals.lastIndex) HorizontalDivider(color = ConvxColors.GlassBorderSubtle)
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+
                                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                                 Text("Sua carteira", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = ConvxColors.TextPrimary)
-                                                                LiquidGlassButton(onClick = { currentScreen = AppScreen.INVESTMENT_FORM }, isActive = true, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)) {
+                                                                LiquidGlassButton(onClick = { editingInvestment = null; currentScreen = AppScreen.INVESTMENT_FORM }, isActive = true, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)) {
                                                                     Text("+ Aporte", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
                                                                 }
                                                             }
@@ -1213,7 +1389,14 @@ fun FinancasApp(
                                                                     Column {
                                                                         investments.forEachIndexed { idx, inv ->
                                                                             val pct = if (inv.invested > 0) ((inv.current - inv.invested) / inv.invested) * 100 else 0.0
-                                                                            Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                                            Row(
+                                                                                modifier = Modifier
+                                                                                    .fillMaxWidth()
+                                                                                    .clickable { editingInvestment = inv; currentScreen = AppScreen.INVESTMENT_FORM }
+                                                                                    .padding(16.dp),
+                                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                                verticalAlignment = Alignment.CenterVertically
+                                                                            ) {
                                                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                                                     ServiceIconBadge(
                                                                                         title = "${inv.name} ${inv.kind}",
@@ -1805,6 +1988,48 @@ fun FinancasApp(
                                 ) {
                                     Text("Verificar vencimentos agora", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.Accent)
                                 }
+
+                                HorizontalDivider(color = ConvxColors.GlassBorderSubtle)
+                                var limitCat by remember { mutableStateOf(Category.ALIMENTACAO) }
+                                var limitInput by remember(limitCat) {
+                                    mutableStateOf(categoryLimits[limitCat]?.let { if (it > 0) it.toString() else "" } ?: "")
+                                }
+                                Text("Limite por categoria (opcional)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Category.entries.filter { it != Category.RENDA }.forEach { cat ->
+                                        LiquidGlassButton(
+                                            onClick = { limitCat = cat },
+                                            isActive = limitCat == cat,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(cat.label, fontSize = 12.sp, color = if (limitCat == cat) ConvxColors.ActiveText else ConvxColors.TextPrimary)
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    GlassTextField(
+                                        value = limitInput,
+                                        onValueChange = { limitInput = it },
+                                        label = "Limite de ${limitCat.label} (R$)",
+                                        keyboardType = KeyboardType.Decimal,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    LiquidGlassButton(
+                                        onClick = {
+                                            val v = parseAmount(limitInput)
+                                            if (v > 0.0) categoryLimits[limitCat] = v else categoryLimits.remove(limitCat)
+                                            persistCategoryLimits()
+                                            showToast(if (v > 0.0) "Limite de ${limitCat.label} salvo ✓" else "Limite removido")
+                                        },
+                                        isActive = true,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+                                    ) {
+                                        Text("OK", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                                    }
+                                }
                             }
                         }
 
@@ -1817,6 +2042,15 @@ fun FinancasApp(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Automação Bancária (Notificações & OFX)", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                            }
+
+                            LiquidGlassButton(
+                                onClick = {
+                                    exportPdfLauncher.launch("FinancasAz_${MONTH_SHORT[currentMonth]}_$currentYear.pdf")
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Gerar relatório do mês (.pdf)", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.AccentEmerald)
                             }
 
                             LiquidGlassButton(
@@ -1893,6 +2127,8 @@ fun FinancasApp(
                                         daily.clear(); persistDaily()
                                         installments.clear(); persistInstallments()
                                         investments.clear(); persistInvestments()
+                                        goals.clear(); persistGoals()
+                                        categoryLimits.clear(); persistCategoryLimits()
                                         confirmClearAll = false
                                         currentScreen = AppScreen.HOME
                                     }
@@ -1909,7 +2145,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.5.1 · Dados salvos localmente",
+                            "Finanças Az · v1.6.0 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
@@ -1929,6 +2165,22 @@ fun FinancasApp(
                         onApproveCapture = { cap ->
                             approveCapture(cap)
                             showToast("\"${cap.title}\" lançado no mês ✓")
+                        },
+                        onEditCapture = { cap ->
+                            editingCaptureId = cap.id
+                            editingEntry = BudgetEntry(
+                                id = UUID.randomUUID().toString(),
+                                title = cap.title,
+                                category = cap.category,
+                                type = cap.type,
+                                amount = cap.amount,
+                                isFixed = false,
+                                isPending = false,
+                                monthKey = currentKey,
+                                wallet = cap.wallet,
+                                notes = "Via ${cap.sourceBank}"
+                            )
+                            currentScreen = AppScreen.ENTRY_FORM
                         },
                         onApproveAll = {
                             val total = pendingCaptures.size
@@ -1956,18 +2208,27 @@ fun FinancasApp(
                 // FULL-SCREEN: Novo / Editar Lançamento
                 AppScreen.ENTRY_FORM -> {
                     val ex = editingEntry
-                    var title by remember { mutableStateOf(ex?.title ?: "") }
-                    var amountStr by remember { mutableStateOf(if (ex != null && ex.amount > 0) ex.amount.toString() else "") }
-                    var type by remember { mutableStateOf(ex?.type ?: EntryType.EXPENSE) }
-                    var category by remember { mutableStateOf(ex?.category ?: Category.MORADIA) }
-                    var wallet by remember { mutableStateOf(ex?.wallet ?: WalletAccount.PIX) }
-                    var dueDayStr by remember { mutableStateOf(ex?.dueDay?.toString() ?: "") }
-                    var isFixed by remember { mutableStateOf(ex?.isFixed ?: false) }
-                    var isPending by remember { mutableStateOf(ex?.isPending ?: false) }
+                    val fromCapture = editingCaptureId != null
+                    var title by remember(ex?.id, editingCaptureId) { mutableStateOf(ex?.title ?: "") }
+                    var amountStr by remember(ex?.id, editingCaptureId) { mutableStateOf(if (ex != null && ex.amount > 0) ex.amount.toString() else "") }
+                    var type by remember(ex?.id, editingCaptureId) { mutableStateOf(ex?.type ?: EntryType.EXPENSE) }
+                    var category by remember(ex?.id, editingCaptureId) { mutableStateOf(ex?.category ?: Category.MORADIA) }
+                    var wallet by remember(ex?.id, editingCaptureId) { mutableStateOf(ex?.wallet ?: WalletAccount.PIX) }
+                    var dueDayStr by remember(ex?.id, editingCaptureId) { mutableStateOf(ex?.dueDay?.toString() ?: "") }
+                    var notes by remember(ex?.id, editingCaptureId) { mutableStateOf(ex?.notes ?: "") }
+                    var isFixed by remember(ex?.id, editingCaptureId) { mutableStateOf(ex?.isFixed ?: false) }
+                    var isPending by remember(ex?.id, editingCaptureId) { mutableStateOf(ex?.isPending ?: false) }
 
                     FullScreenPage(
-                        title = if (ex == null) "Novo lançamento" else "Editar lançamento",
-                        onBack = { currentScreen = AppScreen.HOME }
+                        title = when {
+                            fromCapture -> "Revisar captura"
+                            ex == null -> "Novo lançamento"
+                            else -> "Editar lançamento"
+                        },
+                        onBack = {
+                            editingCaptureId = null
+                            currentScreen = if (fromCapture) AppScreen.BANK_SYNC else AppScreen.HOME
+                        }
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1990,8 +2251,8 @@ fun FinancasApp(
                             GlassTextField(
                                 value = amountStr,
                                 onValueChange = { amountStr = it },
-                                label = "Valor (R$)",
-                                keyboardType = KeyboardType.Decimal,
+                                label = "Valor (R$ ou ex: 45+12,50)",
+                                keyboardType = KeyboardType.Text,
                                 modifier = Modifier.weight(1f)
                             )
                             GlassTextField(
@@ -2001,6 +2262,30 @@ fun FinancasApp(
                                 keyboardType = KeyboardType.Number,
                                 modifier = Modifier.width(108.dp)
                             )
+                        }
+                        // Calculadora rápida (+ - × ÷) e prévia do resultado
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf("+", "-", "×", "÷").forEach { op ->
+                                LiquidGlassButton(
+                                    onClick = { amountStr += op },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Text(op, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.Accent)
+                                }
+                            }
+                            if (hasMathOperator(amountStr)) {
+                                Text(
+                                    text = "= ${formatBRL(parseAmount(amountStr))}",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ConvxColors.AccentEmerald,
+                                    modifier = Modifier.padding(start = 4.dp)
+                                )
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             EntryType.entries.forEach { t ->
@@ -2028,6 +2313,11 @@ fun FinancasApp(
                                 }
                             }
                         }
+                        GlassTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            label = "Observação / nota (opcional)"
+                        )
                         LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), tintColor = ConvxColors.Surface, borderColor = ConvxColors.GlassBorderSubtle, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2047,7 +2337,7 @@ fun FinancasApp(
                                 if (title.isNotBlank()) {
                                     val parsedDue = dueDayStr.toIntOrNull()?.takeIf { it in 1..31 }
                                     val item = BudgetEntry(
-                                        id = ex?.id ?: UUID.randomUUID().toString(),
+                                        id = if (fromCapture || ex == null) UUID.randomUUID().toString() else ex.id,
                                         title = title.trim(),
                                         category = category,
                                         type = type,
@@ -2056,22 +2346,32 @@ fun FinancasApp(
                                         isPending = isPending,
                                         monthKey = currentKey,
                                         wallet = wallet,
-                                        dueDay = parsedDue
+                                        dueDay = parsedDue,
+                                        notes = notes.trim()
                                     )
-                                    if (ex != null) {
+                                    if (!fromCapture && ex != null) {
                                         val i = entries.indexOf(ex)
-                                        if (i >= 0) entries[i] = item
-                                    } else entries.add(item)
+                                        if (i >= 0) entries[i] = item else entries.add(item)
+                                    } else {
+                                        entries.add(item)
+                                    }
                                     persistEntries()
+                                    val capId = editingCaptureId
+                                    if (capId != null) {
+                                        pendingCaptures.removeAll { it.id == capId }
+                                        storage.savePendingCaptures(pendingCaptures.toList())
+                                        editingCaptureId = null
+                                        showToast("Captura aprovada e lançada ✓")
+                                    }
                                     currentScreen = AppScreen.HOME
                                 }
                             },
                             isActive = true,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Salvar lançamento", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                            Text(if (fromCapture) "Aprovar e salvar ✓" else "Salvar lançamento", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
                         }
-                        if (ex != null) {
+                        if (ex != null && !fromCapture) {
                             LiquidGlassButton(
                                 onClick = {
                                     entries.remove(ex)
@@ -2086,19 +2386,26 @@ fun FinancasApp(
                     }
                 }
 
-                // FULL-SCREEN: Novo Gasto Diário
+                // FULL-SCREEN: Novo / Editar Gasto Diário
                 AppScreen.DAILY_FORM -> {
-                    var title by remember { mutableStateOf("") }
-                    var amountStr by remember { mutableStateOf("") }
-                    var dayStr by remember { mutableStateOf(now.get(Calendar.DAY_OF_MONTH).toString()) }
-                    var category by remember { mutableStateOf(Category.ALIMENTACAO) }
-                    var wallet by remember { mutableStateOf(WalletAccount.PIX) }
+                    val ex = editingDaily
+                    var title by remember(ex?.id) { mutableStateOf(ex?.title ?: "") }
+                    var amountStr by remember(ex?.id) { mutableStateOf(if (ex != null && ex.amount > 0) ex.amount.toString() else "") }
+                    var dayStr by remember(ex?.id) { mutableStateOf(ex?.day?.toString() ?: now.get(Calendar.DAY_OF_MONTH).toString()) }
+                    var category by remember(ex?.id) { mutableStateOf(ex?.category ?: Category.ALIMENTACAO) }
+                    var wallet by remember(ex?.id) { mutableStateOf(ex?.wallet ?: WalletAccount.PIX) }
 
-                    FullScreenPage(title = "Novo gasto diário", onBack = { currentScreen = AppScreen.HOME }) {
+                    FullScreenPage(
+                        title = if (ex == null) "Novo gasto diário" else "Editar gasto diário",
+                        onBack = { editingDaily = null; currentScreen = AppScreen.HOME }
+                    ) {
                         GlassTextField(value = title, onValueChange = { title = it }, label = "Descrição")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassTextField(value = amountStr, onValueChange = { amountStr = it }, label = "Valor (R$)", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                            GlassTextField(value = amountStr, onValueChange = { amountStr = it }, label = "Valor (R$)", keyboardType = KeyboardType.Text, modifier = Modifier.weight(1f))
                             GlassTextField(value = dayStr, onValueChange = { dayStr = it }, label = "Dia", keyboardType = KeyboardType.Number, modifier = Modifier.width(96.dp))
+                        }
+                        if (hasMathOperator(amountStr)) {
+                            Text("= ${formatBRL(parseAmount(amountStr))}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ConvxColors.AccentEmerald)
                         }
                         Text("Categoria", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextSecondary)
                         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2119,8 +2426,21 @@ fun FinancasApp(
                         LiquidGlassButton(
                             onClick = {
                                 if (title.isNotBlank()) {
-                                    daily.add(DailyExpense(UUID.randomUUID().toString(), title.trim(), dayStr.toIntOrNull()?.coerceIn(1, 31) ?: 1, parseAmount(amountStr), category, currentKey, wallet))
+                                    val item = DailyExpense(
+                                        id = ex?.id ?: UUID.randomUUID().toString(),
+                                        title = title.trim(),
+                                        day = dayStr.toIntOrNull()?.coerceIn(1, 31) ?: 1,
+                                        amount = parseAmount(amountStr),
+                                        category = category,
+                                        monthKey = ex?.monthKey ?: currentKey,
+                                        wallet = wallet
+                                    )
+                                    if (ex != null) {
+                                        val i = daily.indexOf(ex)
+                                        if (i >= 0) daily[i] = item else daily.add(item)
+                                    } else daily.add(item)
                                     persistDaily()
+                                    editingDaily = null
                                     currentScreen = AppScreen.HOME
                                 }
                             },
@@ -2129,28 +2449,63 @@ fun FinancasApp(
                         ) {
                             Text("Salvar gasto", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
                         }
+                        if (ex != null) {
+                            LiquidGlassButton(
+                                onClick = {
+                                    daily.remove(ex); persistDaily()
+                                    editingDaily = null; currentScreen = AppScreen.HOME
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Excluir gasto", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.AccentCoral)
+                            }
+                        }
                     }
                 }
 
-                // FULL-SCREEN: Nova Parcela
+                // FULL-SCREEN: Nova / Editar Parcela
                 AppScreen.INSTALLMENT_FORM -> {
-                    var title by remember { mutableStateOf("") }
-                    var card by remember { mutableStateOf("") }
-                    var amountStr by remember { mutableStateOf("") }
-                    var totalStr by remember { mutableStateOf("6") }
+                    val ex = editingInstallment
+                    var title by remember(ex?.id) { mutableStateOf(ex?.title ?: "") }
+                    var card by remember(ex?.id) { mutableStateOf(ex?.card ?: "") }
+                    var amountStr by remember(ex?.id) { mutableStateOf(if (ex != null && ex.monthlyAmount > 0) ex.monthlyAmount.toString() else "") }
+                    var paidStr by remember(ex?.id) { mutableStateOf(ex?.paid?.toString() ?: "0") }
+                    var totalStr by remember(ex?.id) { mutableStateOf(ex?.total?.toString() ?: "6") }
 
-                    FullScreenPage(title = "Nova compra parcelada", onBack = { currentScreen = AppScreen.HOME }) {
+                    FullScreenPage(
+                        title = if (ex == null) "Nova compra parcelada" else "Editar parcela",
+                        onBack = { editingInstallment = null; currentScreen = AppScreen.HOME }
+                    ) {
                         GlassTextField(value = title, onValueChange = { title = it }, label = "Compra")
                         GlassTextField(value = card, onValueChange = { card = it }, label = "Cartão / Loja")
+                        GlassTextField(value = amountStr, onValueChange = { amountStr = it }, label = "Valor/mês (R$)", keyboardType = KeyboardType.Text)
+                        if (hasMathOperator(amountStr)) {
+                            Text("= ${formatBRL(parseAmount(amountStr))}/mês", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ConvxColors.AccentEmerald)
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassTextField(value = amountStr, onValueChange = { amountStr = it }, label = "Valor/mês (R$)", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                            GlassTextField(value = totalStr, onValueChange = { totalStr = it }, label = "Parcelas", keyboardType = KeyboardType.Number, modifier = Modifier.width(100.dp))
+                            GlassTextField(value = paidStr, onValueChange = { paidStr = it }, label = "Pagas", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
+                            GlassTextField(value = totalStr, onValueChange = { totalStr = it }, label = "Total", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
                         }
                         LiquidGlassButton(
                             onClick = {
                                 if (title.isNotBlank()) {
-                                    installments.add(InstallmentItem(UUID.randomUUID().toString(), title.trim(), card.ifBlank { "Cartão" }, parseAmount(amountStr), 0, totalStr.toIntOrNull()?.coerceAtLeast(1) ?: 1, settings.accent.color))
+                                    val tot = totalStr.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                                    val pd = paidStr.toIntOrNull()?.coerceIn(0, tot) ?: 0
+                                    val item = InstallmentItem(
+                                        id = ex?.id ?: UUID.randomUUID().toString(),
+                                        title = title.trim(),
+                                        card = card.ifBlank { "Cartão" },
+                                        monthlyAmount = parseAmount(amountStr),
+                                        paid = pd,
+                                        total = tot,
+                                        color = ex?.color ?: settings.accent.color
+                                    )
+                                    if (ex != null) {
+                                        val i = installments.indexOf(ex)
+                                        if (i >= 0) installments[i] = item else installments.add(item)
+                                    } else installments.add(item)
                                     persistInstallments()
+                                    editingInstallment = null
                                     currentScreen = AppScreen.HOME
                                 }
                             },
@@ -2159,30 +2514,57 @@ fun FinancasApp(
                         ) {
                             Text("Salvar parcela", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
                         }
+                        if (ex != null) {
+                            LiquidGlassButton(
+                                onClick = {
+                                    installments.remove(ex); persistInstallments()
+                                    editingInstallment = null; currentScreen = AppScreen.HOME
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Excluir parcela", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.AccentCoral)
+                            }
+                        }
                     }
                 }
 
-                // FULL-SCREEN: Novo Aporte
+                // FULL-SCREEN: Novo / Editar Aporte
                 AppScreen.INVESTMENT_FORM -> {
-                    var name by remember { mutableStateOf("") }
-                    var kind by remember { mutableStateOf("Renda Fixa") }
-                    var investedStr by remember { mutableStateOf("") }
-                    var currentStr by remember { mutableStateOf("") }
+                    val ex = editingInvestment
+                    var name by remember(ex?.id) { mutableStateOf(ex?.name ?: "") }
+                    var kind by remember(ex?.id) { mutableStateOf(ex?.kind ?: "Renda Fixa") }
+                    var investedStr by remember(ex?.id) { mutableStateOf(if (ex != null && ex.invested > 0) ex.invested.toString() else "") }
+                    var currentStr by remember(ex?.id) { mutableStateOf(if (ex != null && ex.current > 0) ex.current.toString() else "") }
 
-                    FullScreenPage(title = "Novo investimento", onBack = { currentScreen = AppScreen.HOME }) {
+                    FullScreenPage(
+                        title = if (ex == null) "Novo investimento" else "Editar investimento",
+                        onBack = { editingInvestment = null; currentScreen = AppScreen.HOME }
+                    ) {
                         GlassTextField(value = name, onValueChange = { name = it }, label = "Nome")
                         GlassTextField(value = kind, onValueChange = { kind = it }, label = "Tipo (ex: CDB, FII, Tesouro)")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassTextField(value = investedStr, onValueChange = { investedStr = it }, label = "Aplicado (R$)", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                            GlassTextField(value = currentStr, onValueChange = { currentStr = it }, label = "Atual (R$)", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                            GlassTextField(value = investedStr, onValueChange = { investedStr = it }, label = "Aplicado (R$)", keyboardType = KeyboardType.Text, modifier = Modifier.weight(1f))
+                            GlassTextField(value = currentStr, onValueChange = { currentStr = it }, label = "Atual (R$)", keyboardType = KeyboardType.Text, modifier = Modifier.weight(1f))
                         }
                         LiquidGlassButton(
                             onClick = {
                                 if (name.isNotBlank()) {
                                     val inv = parseAmount(investedStr)
                                     val cur = if (currentStr.isBlank()) inv else parseAmount(currentStr)
-                                    investments.add(InvestmentItem(UUID.randomUUID().toString(), name.trim(), kind.ifBlank { "Investimento" }, inv, cur, ConvxColors.AccentEmerald))
+                                    val item = InvestmentItem(
+                                        id = ex?.id ?: UUID.randomUUID().toString(),
+                                        name = name.trim(),
+                                        kind = kind.ifBlank { "Investimento" },
+                                        invested = inv,
+                                        current = cur,
+                                        color = ex?.color ?: ConvxColors.AccentEmerald
+                                    )
+                                    if (ex != null) {
+                                        val i = investments.indexOf(ex)
+                                        if (i >= 0) investments[i] = item else investments.add(item)
+                                    } else investments.add(item)
                                     persistInvestments()
+                                    editingInvestment = null
                                     currentScreen = AppScreen.HOME
                                 }
                             },
@@ -2190,6 +2572,71 @@ fun FinancasApp(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Salvar aporte", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                        }
+                        if (ex != null) {
+                            LiquidGlassButton(
+                                onClick = {
+                                    investments.remove(ex); persistInvestments()
+                                    editingInvestment = null; currentScreen = AppScreen.HOME
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Excluir investimento", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.AccentCoral)
+                            }
+                        }
+                    }
+                }
+
+                // FULL-SCREEN: Nova / Editar Caixinha (Meta de Economia)
+                AppScreen.GOAL_FORM -> {
+                    val ex = editingGoal
+                    var name by remember(ex?.id) { mutableStateOf(ex?.name ?: "") }
+                    var targetStr by remember(ex?.id) { mutableStateOf(if (ex != null && ex.targetAmount > 0) ex.targetAmount.toString() else "") }
+                    var savedStr by remember(ex?.id) { mutableStateOf(if (ex != null && ex.savedAmount > 0) ex.savedAmount.toString() else "") }
+
+                    FullScreenPage(
+                        title = if (ex == null) "Nova caixinha" else "Editar caixinha",
+                        onBack = { editingGoal = null; currentScreen = AppScreen.HOME }
+                    ) {
+                        GlassTextField(value = name, onValueChange = { name = it }, label = "Objetivo (ex: Reserva, Viagem, Notebook)")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GlassTextField(value = savedStr, onValueChange = { savedStr = it }, label = "Guardado (R$)", keyboardType = KeyboardType.Text, modifier = Modifier.weight(1f))
+                            GlassTextField(value = targetStr, onValueChange = { targetStr = it }, label = "Meta (R$)", keyboardType = KeyboardType.Text, modifier = Modifier.weight(1f))
+                        }
+                        LiquidGlassButton(
+                            onClick = {
+                                if (name.isNotBlank()) {
+                                    val item = SavingsGoal(
+                                        id = ex?.id ?: UUID.randomUUID().toString(),
+                                        name = name.trim(),
+                                        targetAmount = parseAmount(targetStr).coerceAtLeast(1.0),
+                                        savedAmount = parseAmount(savedStr),
+                                        color = ex?.color ?: settings.accent.color
+                                    )
+                                    if (ex != null) {
+                                        val i = goals.indexOf(ex)
+                                        if (i >= 0) goals[i] = item else goals.add(item)
+                                    } else goals.add(item)
+                                    persistGoals()
+                                    editingGoal = null
+                                    currentScreen = AppScreen.HOME
+                                }
+                            },
+                            isActive = true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Salvar caixinha", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                        }
+                        if (ex != null) {
+                            LiquidGlassButton(
+                                onClick = {
+                                    goals.remove(ex); persistGoals()
+                                    editingGoal = null; currentScreen = AppScreen.HOME
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Excluir caixinha", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.AccentCoral)
+                            }
                         }
                     }
                 }

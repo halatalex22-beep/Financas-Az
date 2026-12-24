@@ -38,6 +38,7 @@ fun BankSyncScreen(
     onSelectImportWallet: (WalletAccount) -> Unit,
     onUpdateSettings: (UserSettings) -> Unit,
     onApproveCapture: (CapturedTransaction) -> Unit,
+    onEditCapture: (CapturedTransaction) -> Unit,
     onApproveAll: () -> Unit,
     onDismissCapture: (CapturedTransaction) -> Unit,
     onSimulateCapture: () -> Unit,
@@ -252,7 +253,7 @@ fun BankSyncScreen(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 LiquidGlassButton(
                                     onClick = { onApproveCapture(cap) },
@@ -260,13 +261,19 @@ fun BankSyncScreen(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(vertical = 9.dp)
                                 ) {
-                                    Text("Aprovar e lançar ✓", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                                    Text("Aprovar ✓", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                                }
+                                LiquidGlassButton(
+                                    onClick = { onEditCapture(cap) },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
+                                ) {
+                                    Text("Editar", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.Accent)
                                 }
                                 LiquidGlassButton(
                                     onClick = { onDismissCapture(cap) },
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
                                 ) {
-                                    Text("Ignorar", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.AccentCoral)
+                                    Text("✕", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = ConvxColors.AccentCoral)
                                 }
                             }
                         }

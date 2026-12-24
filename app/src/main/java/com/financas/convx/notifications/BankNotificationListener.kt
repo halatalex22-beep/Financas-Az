@@ -24,14 +24,14 @@ object BankNotificationParser {
         "com.itau.empresas" to BankAppInfo("Itaú", WalletAccount.ITAU),
         "com.mercadopago.wallet" to BankAppInfo("Mercado Pago", WalletAccount.MERCADO_PAGO),
         "com.picpay" to BankAppInfo("PicPay", WalletAccount.PICPAY),
-        "com.c6bank.app" to BankAppInfo("C6 Bank", WalletAccount.CARTAO),
-        "com.santander.app" to BankAppInfo("Santander", WalletAccount.CARTAO),
-        "com.bradesco" to BankAppInfo("Bradesco", WalletAccount.CARTAO),
-        "br.com.bb.android" to BankAppInfo("Banco do Brasil", WalletAccount.CARTAO),
-        "br.gov.caixa.tem" to BankAppInfo("Caixa Tem", WalletAccount.PIX),
-        "br.com.caixa" to BankAppInfo("Caixa", WalletAccount.PIX),
-        "com.btg.pactual.digital.mobile" to BankAppInfo("BTG Pactual", WalletAccount.CARTAO),
-        "com.xp.carteira" to BankAppInfo("XP", WalletAccount.CARTAO)
+        "com.c6bank.app" to BankAppInfo("C6 Bank", WalletAccount.C6),
+        "com.santander.app" to BankAppInfo("Santander", WalletAccount.SANTANDER),
+        "com.bradesco" to BankAppInfo("Bradesco", WalletAccount.BRADESCO),
+        "br.com.bb.android" to BankAppInfo("Banco do Brasil", WalletAccount.BB),
+        "br.gov.caixa.tem" to BankAppInfo("Caixa Tem", WalletAccount.CAIXA),
+        "br.com.caixa" to BankAppInfo("Caixa", WalletAccount.CAIXA),
+        "com.btg.pactual.digital.mobile" to BankAppInfo("BTG Pactual", WalletAccount.BTG),
+        "com.xp.carteira" to BankAppInfo("XP", WalletAccount.XP)
     )
 
     val SUPPORTED_BANKS = listOf(

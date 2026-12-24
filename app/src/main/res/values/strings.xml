@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Finanças Az</string>
+    <string name="shortcut_new_entry_short">Lançamento</string>
+    <string name="shortcut_new_entry_long">Novo lançamento</string>
+    <string name="shortcut_new_daily_short">Gasto diário</string>
+    <string name="shortcut_new_daily_long">Novo gasto diário</string>
 </resources>

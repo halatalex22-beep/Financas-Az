@@ -34,6 +34,7 @@ class MainActivity : FragmentActivity() {
         }
         val storage = FinanceStorage(applicationContext)
         val initialSettings = storage.loadSettings()
+        val launchAction = intent?.action
         if (initialSettings.dueRemindersEnabled) {
             DueReminderManager.scheduleDailyCheck(applicationContext)
         }
@@ -63,7 +64,8 @@ class MainActivity : FragmentActivity() {
                     },
                     onRequestBiometricAuth = { onSuccess, onError ->
                         authenticateBiometric(onSuccess, onError)
-                    }
+                    },
+                    initialAction = launchAction
                 )
             }
         }
