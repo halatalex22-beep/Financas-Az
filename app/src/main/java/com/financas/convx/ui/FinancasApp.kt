@@ -1650,7 +1650,7 @@ internal fun FullScreenPage(
 private fun GlassEyeIcon(
     hidden: Boolean,
     color: Color,
-    size: Dp = 20.dp
+    size: androidx.compose.ui.unit.Dp = 20.dp
 ) {
     Canvas(modifier = Modifier.size(size)) {
         val w = this.size.width
