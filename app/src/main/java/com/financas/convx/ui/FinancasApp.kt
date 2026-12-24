@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -16,6 +17,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -160,7 +163,48 @@ fun FinancasApp(
                     .layerBackdrop(ambientBackdrop)
             )
 
-            when (currentScreen) {
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = {
+                    val authScreens = setOf(AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.REGISTER)
+                    val switchingAuthToApp = (initialState in authScreens) != (targetState in authScreens)
+                    val isBack = targetState == AppScreen.HOME ||
+                        (targetState == AppScreen.WELCOME && initialState in authScreens)
+
+                    when {
+                        switchingAuthToApp -> {
+                            (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.94f, animationSpec = tween(300, easing = FastOutSlowInEasing)))
+                                .togetherWith(
+                                    fadeOut(tween(220)) +
+                                        scaleOut(targetScale = 1.04f, animationSpec = tween(220))
+                                )
+                        }
+                        isBack -> {
+                            (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { -it / 4 } +
+                                fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.96f, animationSpec = tween(280, easing = FastOutSlowInEasing)))
+                                .togetherWith(
+                                    slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 3 } +
+                                        fadeOut(tween(200)) +
+                                        scaleOut(targetScale = 0.97f, animationSpec = tween(240))
+                                )
+                        }
+                        else -> {
+                            (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 3 } +
+                                fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.97f, animationSpec = tween(280, easing = FastOutSlowInEasing)))
+                                .togetherWith(
+                                    slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 4 } +
+                                        fadeOut(tween(200)) +
+                                        scaleOut(targetScale = 0.96f, animationSpec = tween(240))
+                                )
+                        }
+                    }
+                },
+                label = "screen_transition"
+            ) { screen ->
+                when (screen) {
                 AppScreen.WELCOME -> {
                     WelcomeScreen(
                         hasExistingAccount = storage.hasRegisteredAccount(),
@@ -1146,7 +1190,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.3.5 · Dados salvos localmente",
+                            "Finanças Az · v1.3.6 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
@@ -1353,6 +1397,7 @@ fun FinancasApp(
                             Text("Salvar aporte", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
                         }
                     }
+                }
                 }
             }
         }
