@@ -164,6 +164,9 @@ fun FinancasApp(
                                 modifier = Modifier.fillMaxSize()
                             )
 
+                            val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
                             PullToRefreshBox(
                                 isRefreshing = isRefreshing,
                                 state = pullState,
@@ -179,9 +182,7 @@ fun FinancasApp(
                                     }
                                 },
                                 indicator = { /* Usamos nossa Dynamic Island Liquid Glass no topo */ },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .statusBarsPadding()
+                                modifier = Modifier.fillMaxSize()
                             ) {
                                 LazyColumn(
                                     modifier = Modifier
@@ -191,9 +192,32 @@ fun FinancasApp(
                                             translationY = pullFraction * 26.dp.toPx()
                                         }
                                         .padding(horizontal = 16.dp),
-                                    contentPadding = PaddingValues(top = 74.dp, bottom = 122.dp),
+                                    contentPadding = PaddingValues(
+                                        top = topInset + 14.dp,
+                                        bottom = bottomInset + 108.dp
+                                    ),
                                     verticalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
+                                    // Título grande rolável (estilo iOS / Convx — nunca sobrepõe o mês!)
+                                    item {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(46.dp)
+                                                .padding(end = 56.dp),
+                                            contentAlignment = Alignment.CenterStart
+                                        ) {
+                                            Text(
+                                                text = "Finanças Az",
+                                                fontSize = 26.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = (-0.5).sp,
+                                                color = ConvxColors.TextPrimary,
+                                                modifier = Modifier.padding(start = 4.dp)
+                                            )
+                                        }
+                                    }
+
                                     // Month Selector
                                     item {
                                         Row(
@@ -552,39 +576,39 @@ fun FinancasApp(
                             }
                         }
 
-                        // TOPO LIMPO ESTILO iOS / CONVX (título Finanças Az à esquerda, sem botão '=')
+                        // Fade suave apenas na área da barra de status para o relógio ficar legível
+                        val scrimColor = if (settings.isDark) Color(0xFF05060A) else Color(0xFFF3F4F8)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .windowInsetsTopHeight(WindowInsets.statusBars)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(scrimColor.copy(alpha = 0.85f), Color.Transparent)
+                                    )
+                                )
+                        )
+
+                        // Controles flutuantes do topo (somente ••• à direita + cápsula de atualização)
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
                                 .statusBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            LiquidGlassButton(
+                                onClick = { currentScreen = AppScreen.OPTIONS },
+                                backdrop = contentBackdrop,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .size(46.dp),
+                                contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text(
-                                    text = "Finanças Az",
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.5).sp,
-                                    color = ConvxColors.TextPrimary,
-                                    modifier = Modifier.padding(start = 4.dp)
-                                )
-
-                                LiquidGlassButton(
-                                    onClick = { currentScreen = AppScreen.OPTIONS },
-                                    backdrop = contentBackdrop,
-                                    modifier = Modifier.size(46.dp),
-                                    contentPadding = PaddingValues(0.dp)
-                                ) {
-                                    Text("•••", color = ConvxColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                }
+                                Text("•••", color = ConvxColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
 
-                            // Cápsula Dynamic-Island Liquid Glass ao atualizar
                             AnimatedVisibility(
                                 visible = showRefreshPill,
                                 enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.88f),
@@ -1005,7 +1029,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.2.1 · Dados salvos localmente",
+                            "Finanças Az · v1.2.2 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
