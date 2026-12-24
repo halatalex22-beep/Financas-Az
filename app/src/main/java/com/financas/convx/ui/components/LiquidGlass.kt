@@ -193,20 +193,22 @@ fun LiquidGlassButton(
                 )
             },
             layerBlock = {
-                val width = size.width
-                val height = size.height
                 val progress = interactiveHighlight.pressProgress
-                val scale = lerp(1f, 1f + 4f.dp.toPx() / height.coerceAtLeast(1f), progress)
-
-                val maxOffset = size.minDimension.coerceAtLeast(1f)
                 val offset = interactiveHighlight.offset
-                translationX = maxOffset * tanh(0.05f * offset.x / maxOffset)
-                translationY = maxOffset * tanh(0.05f * offset.y / maxOffset)
+                if (progress != 0f || offset != Offset.Zero) {
+                    val width = size.width
+                    val height = size.height
+                    val scale = lerp(1f, 1f + 4f.dp.toPx() / height.coerceAtLeast(1f), progress)
 
-                val maxDragScale = 4f.dp.toPx() / height.coerceAtLeast(1f)
-                val offsetAngle = atan2(offset.y, offset.x)
-                scaleX = scale + maxDragScale * abs(cos(offsetAngle) * offset.x / size.maxDimension.coerceAtLeast(1f)) * (width / height.coerceAtLeast(1f)).fastCoerceAtMost(1f)
-                scaleY = scale + maxDragScale * abs(sin(offsetAngle) * offset.y / size.maxDimension.coerceAtLeast(1f)) * (height / width.coerceAtLeast(1f)).fastCoerceAtMost(1f)
+                    val maxOffset = size.minDimension.coerceAtLeast(1f)
+                    translationX = maxOffset * tanh(0.05f * offset.x / maxOffset)
+                    translationY = maxOffset * tanh(0.05f * offset.y / maxOffset)
+
+                    val maxDragScale = 4f.dp.toPx() / height.coerceAtLeast(1f)
+                    val offsetAngle = atan2(offset.y, offset.x)
+                    scaleX = scale + maxDragScale * abs(cos(offsetAngle) * offset.x / size.maxDimension.coerceAtLeast(1f)) * (width / height.coerceAtLeast(1f)).fastCoerceAtMost(1f)
+                    scaleY = scale + maxDragScale * abs(sin(offsetAngle) * offset.y / size.maxDimension.coerceAtLeast(1f)) * (height / width.coerceAtLeast(1f)).fastCoerceAtMost(1f)
+                }
             },
             onDrawSurface = {
                 if (surfaceTint != Color.Unspecified) {

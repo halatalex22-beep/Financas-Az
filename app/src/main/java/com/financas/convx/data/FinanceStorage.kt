@@ -31,8 +31,10 @@ class FinanceStorage(context: Context) {
     private val prefs = appContext.getSharedPreferences("financas_az_prefs", Context.MODE_PRIVATE)
 
     private fun refreshWidget() {
-        runCatching { com.financas.convx.widget.FinancasWidgetProvider.updateAll(appContext) }
-        runCatching { com.financas.convx.widget.TodayWidgetProvider.updateAll(appContext) }
+        widgetExecutor.execute {
+            runCatching { com.financas.convx.widget.FinancasWidgetProvider.updateAll(appContext) }
+            runCatching { com.financas.convx.widget.TodayWidgetProvider.updateAll(appContext) }
+        }
     }
 
     fun loadSettings(): UserSettings {
@@ -656,6 +658,7 @@ class FinanceStorage(context: Context) {
     // -------------------------------------------------------------------------
 
     private companion object {
+        private val widgetExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
         const val KEY_ITEM_TS = "sync_item_ts_json"
         const val KEY_TOMBSTONES = "sync_tombstones_json"
         const val TOMBSTONE_TTL_MS = 120L * 24 * 60 * 60 * 1000

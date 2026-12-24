@@ -52,6 +52,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -287,8 +288,12 @@ fun FinancasApp(
     }
 
     val currentKey = "$currentYear-$currentMonth"
-    val monthEntries = entries.filter { it.monthKey == currentKey }
-    val monthDaily = daily.filter { it.monthKey == currentKey }
+    val monthEntries by remember(currentKey) {
+        derivedStateOf { entries.filter { it.monthKey == currentKey } }
+    }
+    val monthDaily by remember(currentKey) {
+        derivedStateOf { daily.filter { it.monthKey == currentKey } }
+    }
 
     val exportCsvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
@@ -738,8 +743,15 @@ fun FinancasApp(
 
                 AppScreen.HOME -> {
                     val pullState = rememberPullToRefreshState()
-                    val pullFraction = pullState.distanceFraction.coerceIn(0f, 1.3f)
-                    val showRefreshPill = isRefreshing || justRefreshed || pullFraction > 0.12f
+                    val showRefreshPill by remember {
+                        derivedStateOf { isRefreshing || justRefreshed || pullState.distanceFraction > 0.12f }
+                    }
+                    val activePriceAlert by remember {
+                        derivedStateOf {
+                            detectSubscriptions(entries.toList(), daily.toList())
+                                .firstOrNull { it.priceChanged && it.alertKey !in dismissedPriceAlerts }
+                        }
+                    }
 
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(
@@ -778,8 +790,9 @@ fun FinancasApp(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .graphicsLayer {
-                                            // Overscroll elástico suave ao puxar para atualizar
-                                            translationY = pullFraction * 26.dp.toPx()
+                                            // Overscroll elástico suave lido só na fase de desenho (zero recomposição)
+                                            val pullFrac = pullState.distanceFraction.coerceIn(0f, 1.3f)
+                                            translationY = pullFrac * 26.dp.toPx()
                                         }
                                         .padding(horizontal = 16.dp),
                                     contentPadding = PaddingValues(
@@ -899,10 +912,9 @@ fun FinancasApp(
                                         }
                                     }
 
-                                    // Alerta de mudança de preço em assinaturas recorrentes
-                                    val activePriceAlert = detectSubscriptions(entries.toList(), daily.toList())
-                                        .firstOrNull { it.priceChanged && it.alertKey !in dismissedPriceAlerts }
-                                    if (activePriceAlert != null && activePriceAlert.previousAmount != null) {
+                                    // Alerta de mudança de preço em assinaturas recorrentes (cacheado via derivedStateOf)
+                                    val priceAlert = activePriceAlert
+                                    if (priceAlert != null && priceAlert.previousAmount != null) {
                                         item {
                                             LiquidGlassSurface(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -913,13 +925,13 @@ fun FinancasApp(
                                             ) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     Text(
-                                                        "Reajuste detectado: ${activePriceAlert.title}",
+                                                        "Reajuste detectado: ${priceAlert.title}",
                                                         fontSize = 13.5.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = ConvxColors.AccentAmber
                                                     )
                                                     Text(
-                                                        "Foi de ${maskMoney(activePriceAlert.previousAmount)} para ${maskMoney(activePriceAlert.latestAmount)}.",
+                                                        "Foi de ${maskMoney(priceAlert.previousAmount)} para ${maskMoney(priceAlert.latestAmount)}.",
                                                         fontSize = 12.sp,
                                                         color = ConvxColors.TextSecondary
                                                     )
@@ -933,7 +945,7 @@ fun FinancasApp(
                                                         }
                                                         LiquidGlassButton(
                                                             onClick = {
-                                                                storage.dismissPriceAlert(activePriceAlert.alertKey)
+                                                                storage.dismissPriceAlert(priceAlert.alertKey)
                                                                 dismissedPriceAlerts = storage.getDismissedPriceAlerts()
                                                             },
                                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -1806,7 +1818,7 @@ fun FinancasApp(
                                 GlassRefreshPill(
                                     isRefreshing = isRefreshing,
                                     justRefreshed = justRefreshed,
-                                    pullProgress = pullFraction.coerceIn(0f, 1f),
+                                    pullProgress = pullState.distanceFraction.coerceIn(0f, 1f),
                                     backdrop = contentBackdrop
                                 )
                             }
@@ -2748,7 +2760,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.8.0 · Firebase + Local",
+                            "Finanças Az · v1.8.1 · Firebase + Local",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
@@ -3430,58 +3442,46 @@ private fun AmbientGlassBackground(
     modifier: Modifier = Modifier
 ) {
     val baseColor = if (isDark) Color(0xFF05060A) else Color(0xFFF3F4F8)
-    Canvas(modifier = modifier.background(baseColor)) {
-        val w = size.width
-        val h = size.height
-        if (isDark) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(accentColor.copy(alpha = 0.17f), Color.Transparent),
-                    center = Offset(w * 0.12f, h * 0.08f),
-                    radius = w * 0.65f
-                ),
-                radius = w * 0.65f,
-                center = Offset(w * 0.12f, h * 0.08f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF10B981).copy(alpha = 0.14f), Color.Transparent),
-                    center = Offset(w * 0.88f, h * 0.14f),
-                    radius = w * 0.58f
-                ),
-                radius = w * 0.58f,
-                center = Offset(w * 0.88f, h * 0.14f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(accentColor.copy(alpha = 0.15f), Color.Transparent),
-                    center = Offset(w * 0.50f, h * 0.93f),
-                    radius = w * 0.72f
-                ),
-                radius = w * 0.72f,
-                center = Offset(w * 0.50f, h * 0.93f)
-            )
-        } else {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(accentColor.copy(alpha = 0.16f), Color.Transparent),
-                    center = Offset(w * 0.15f, h * 0.08f),
-                    radius = w * 0.65f
-                ),
-                radius = w * 0.65f,
-                center = Offset(w * 0.15f, h * 0.08f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF34D399).copy(alpha = 0.14f), Color.Transparent),
-                    center = Offset(w * 0.85f, h * 0.18f),
-                    radius = w * 0.60f
-                ),
-                radius = w * 0.60f,
-                center = Offset(w * 0.85f, h * 0.18f)
-            )
-        }
-    }
+    Box(
+        modifier = modifier
+            .background(baseColor)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                if (isDark) {
+                    val c1 = Offset(w * 0.12f, h * 0.08f)
+                    val r1 = (w * 0.65f).coerceAtLeast(1f)
+                    val b1 = Brush.radialGradient(listOf(accentColor.copy(alpha = 0.17f), Color.Transparent), c1, r1)
+
+                    val c2 = Offset(w * 0.88f, h * 0.14f)
+                    val r2 = (w * 0.58f).coerceAtLeast(1f)
+                    val b2 = Brush.radialGradient(listOf(Color(0xFF10B981).copy(alpha = 0.14f), Color.Transparent), c2, r2)
+
+                    val c3 = Offset(w * 0.50f, h * 0.93f)
+                    val r3 = (w * 0.72f).coerceAtLeast(1f)
+                    val b3 = Brush.radialGradient(listOf(accentColor.copy(alpha = 0.15f), Color.Transparent), c3, r3)
+
+                    onDrawBehind {
+                        drawCircle(brush = b1, radius = r1, center = c1)
+                        drawCircle(brush = b2, radius = r2, center = c2)
+                        drawCircle(brush = b3, radius = r3, center = c3)
+                    }
+                } else {
+                    val c1 = Offset(w * 0.15f, h * 0.08f)
+                    val r1 = (w * 0.65f).coerceAtLeast(1f)
+                    val b1 = Brush.radialGradient(listOf(accentColor.copy(alpha = 0.16f), Color.Transparent), c1, r1)
+
+                    val c2 = Offset(w * 0.85f, h * 0.18f)
+                    val r2 = (w * 0.60f).coerceAtLeast(1f)
+                    val b2 = Brush.radialGradient(listOf(Color(0xFF34D399).copy(alpha = 0.14f), Color.Transparent), c2, r2)
+
+                    onDrawBehind {
+                        drawCircle(brush = b1, radius = r1, center = c1)
+                        drawCircle(brush = b2, radius = r2, center = c2)
+                    }
+                }
+            }
+    )
 }
 
 /**
