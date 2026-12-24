@@ -11,8 +11,8 @@ android {
         applicationId = "com.financas.convx"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.3.4"
+        versionCode = 21
+        versionName = "1.3.5"
     }
 
     val releaseStorePath = System.getenv("RELEASE_STORE_FILE")

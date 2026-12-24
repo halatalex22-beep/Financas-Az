@@ -782,15 +782,52 @@ private fun XboxVector(color: Color, modifier: Modifier) {
 private fun FuelVector(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
-        val s = Stroke(width = w * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawRoundRect(color, Offset(w * 0.16f, h * 0.16f), Size(w * 0.46f, h * 0.70f), CornerRadius(w * 0.10f, w * 0.10f), style = s)
-        drawLine(color, Offset(w * 0.24f, h * 0.42f), Offset(w * 0.54f, h * 0.42f), strokeWidth = s.width, cap = StrokeCap.Round)
+        val bodyBrush = Brush.linearGradient(
+            colors = listOf(Color(0xFF38BDF8), Color(0xFF0284C7)),
+            start = Offset(w * 0.12f, h * 0.12f),
+            end = Offset(w * 0.68f, h * 0.88f)
+        )
+        // Base da bomba
+        drawRoundRect(
+            color = Color(0xFF0369A1),
+            topLeft = Offset(w * 0.08f, h * 0.80f),
+            size = Size(w * 0.54f, h * 0.10f),
+            cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+        )
+        // Corpo preenchido da bomba de combustível
+        drawRoundRect(
+            brush = bodyBrush,
+            topLeft = Offset(w * 0.12f, h * 0.14f),
+            size = Size(w * 0.46f, h * 0.70f),
+            cornerRadius = CornerRadius(w * 0.11f, w * 0.11f)
+        )
+        // Visor digital branco translúcido
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.90f),
+            topLeft = Offset(w * 0.20f, h * 0.24f),
+            size = Size(w * 0.30f, h * 0.20f),
+            cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+        )
+        // Detalhe de gota no corpo
+        val drop = Path().apply {
+            moveTo(w * 0.35f, h * 0.52f)
+            cubicTo(w * 0.44f, h * 0.62f, w * 0.44f, h * 0.72f, w * 0.35f, h * 0.72f)
+            cubicTo(w * 0.26f, h * 0.72f, w * 0.26f, h * 0.62f, w * 0.35f, h * 0.52f)
+            close()
+        }
+        drawPath(drop, Color.White.copy(alpha = 0.88f))
+        // Mangueira + bico lateral moderno
+        val hoseStroke = Stroke(width = w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         drawPath(Path().apply {
-            moveTo(w * 0.62f, h * 0.34f)
-            lineTo(w * 0.78f, h * 0.34f)
-            lineTo(w * 0.78f, h * 0.70f)
-            lineTo(w * 0.86f, h * 0.70f)
-        }, color, style = s)
+            moveTo(w * 0.58f, h * 0.44f)
+            lineTo(w * 0.68f, h * 0.44f)
+            quadraticTo(w * 0.76f, h * 0.44f, w * 0.76f, h * 0.54f)
+            lineTo(w * 0.76f, h * 0.72f)
+            quadraticTo(w * 0.76f, h * 0.80f, w * 0.83f, h * 0.80f)
+            quadraticTo(w * 0.90f, h * 0.80f, w * 0.90f, h * 0.70f)
+            lineTo(w * 0.90f, h * 0.36f)
+            lineTo(w * 0.76f, h * 0.22f)
+        }, color = Color(0xFF0EA5E9), style = hoseStroke)
     }
 }
 
@@ -798,16 +835,21 @@ private fun FuelVector(color: Color, modifier: Modifier) {
 private fun BoltVector(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
+        val brush = Brush.linearGradient(
+            colors = listOf(Color(0xFFFDE047), Color(0xFFF59E0B)),
+            start = Offset(w * 0.3f, h * 0.08f),
+            end = Offset(w * 0.7f, h * 0.92f)
+        )
         val p = Path().apply {
-            moveTo(w * 0.56f, h * 0.10f)
-            lineTo(w * 0.22f, h * 0.54f)
+            moveTo(w * 0.58f, h * 0.08f)
+            lineTo(w * 0.20f, h * 0.54f)
             lineTo(w * 0.48f, h * 0.54f)
-            lineTo(w * 0.42f, h * 0.90f)
-            lineTo(w * 0.78f, h * 0.44f)
+            lineTo(w * 0.40f, h * 0.92f)
+            lineTo(w * 0.80f, h * 0.44f)
             lineTo(w * 0.52f, h * 0.44f)
             close()
         }
-        drawPath(p, color)
+        drawPath(p, brush = brush)
     }
 }
 
@@ -815,12 +857,23 @@ private fun BoltVector(color: Color, modifier: Modifier) {
 private fun DropVector(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
+        val brush = Brush.linearGradient(
+            colors = listOf(Color(0xFF38BDF8), Color(0xFF0284C7)),
+            start = Offset(w * 0.3f, h * 0.1f),
+            end = Offset(w * 0.7f, h * 0.9f)
+        )
         val p = Path().apply {
-            moveTo(w * 0.50f, h * 0.12f)
-            cubicTo(w * 0.82f, h * 0.50f, w * 0.82f, h * 0.86f, w * 0.50f, h * 0.86f)
-            cubicTo(w * 0.18f, h * 0.86f, w * 0.18f, h * 0.50f, w * 0.50f, h * 0.12f)
+            moveTo(w * 0.50f, h * 0.10f)
+            cubicTo(w * 0.86f, h * 0.48f, w * 0.86f, h * 0.88f, w * 0.50f, h * 0.88f)
+            cubicTo(w * 0.14f, h * 0.88f, w * 0.14f, h * 0.48f, w * 0.50f, h * 0.10f)
+            close()
         }
-        drawPath(p, color, style = Stroke(width = w * 0.10f, join = StrokeJoin.Round))
+        drawPath(p, brush = brush)
+        // Brilho especular branco na gota
+        drawPath(Path().apply {
+            moveTo(w * 0.36f, h * 0.54f)
+            quadraticTo(w * 0.30f, h * 0.68f, w * 0.42f, h * 0.76f)
+        }, Color.White.copy(alpha = 0.75f), style = Stroke(width = w * 0.07f, cap = StrokeCap.Round))
     }
 }
 
@@ -828,16 +881,16 @@ private fun DropVector(color: Color, modifier: Modifier) {
 private fun WifiVector(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
-        val s = Stroke(width = w * 0.10f, cap = StrokeCap.Round)
+        val s = Stroke(width = w * 0.11f, cap = StrokeCap.Round)
         drawPath(Path().apply {
-            moveTo(w * 0.14f, h * 0.36f)
-            quadraticTo(w * 0.50f, h * 0.12f, w * 0.86f, h * 0.36f)
+            moveTo(w * 0.12f, h * 0.36f)
+            quadraticTo(w * 0.50f, h * 0.10f, w * 0.88f, h * 0.36f)
         }, color, style = s)
         drawPath(Path().apply {
-            moveTo(w * 0.28f, h * 0.56f)
-            quadraticTo(w * 0.50f, h * 0.40f, w * 0.72f, h * 0.56f)
+            moveTo(w * 0.26f, h * 0.56f)
+            quadraticTo(w * 0.50f, h * 0.38f, w * 0.74f, h * 0.56f)
         }, color, style = s)
-        drawCircle(color, radius = w * 0.08f, center = Offset(w * 0.50f, h * 0.76f))
+        drawCircle(color, radius = w * 0.095f, center = Offset(w * 0.50f, h * 0.76f))
     }
 }
 
@@ -845,70 +898,125 @@ private fun WifiVector(color: Color, modifier: Modifier) {
 private fun HeartVector(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
+        val brush = Brush.linearGradient(
+            colors = listOf(Color(0xFF2DD4BF), Color(0xFF0D9488)),
+            start = Offset(w * 0.2f, h * 0.15f),
+            end = Offset(w * 0.8f, h * 0.85f)
+        )
         val p = Path().apply {
-            moveTo(w * 0.50f, h * 0.82f)
-            cubicTo(w * 0.14f, h * 0.58f, w * 0.14f, h * 0.24f, w * 0.36f, h * 0.24f)
-            cubicTo(w * 0.45f, h * 0.24f, w * 0.50f, h * 0.32f, w * 0.50f, h * 0.36f)
-            cubicTo(w * 0.50f, h * 0.32f, w * 0.55f, h * 0.24f, w * 0.64f, h * 0.24f)
-            cubicTo(w * 0.86f, h * 0.24f, w * 0.86f, h * 0.58f, w * 0.50f, h * 0.82f)
+            moveTo(w * 0.50f, h * 0.86f)
+            cubicTo(w * 0.10f, h * 0.58f, w * 0.10f, h * 0.20f, w * 0.34f, h * 0.20f)
+            cubicTo(w * 0.44f, h * 0.20f, w * 0.50f, h * 0.28f, w * 0.50f, h * 0.34f)
+            cubicTo(w * 0.50f, h * 0.28f, w * 0.56f, h * 0.20f, w * 0.66f, h * 0.20f)
+            cubicTo(w * 0.90f, h * 0.20f, w * 0.90f, h * 0.58f, w * 0.50f, h * 0.86f)
+            close()
         }
-        drawPath(p, color, style = Stroke(width = w * 0.10f, join = StrokeJoin.Round))
+        drawPath(p, brush = brush)
     }
 }
 
+/** Dinheiro / Salário: moeda esmeralda preenchida com aro interno e cifrão branco */
 @Composable
 private fun DollarVector(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
-        val s = Stroke(width = w * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawLine(color, Offset(w * 0.50f, h * 0.12f), Offset(w * 0.50f, h * 0.88f), strokeWidth = s.width, cap = StrokeCap.Round)
+        val radius = size.minDimension / 2f
+        val center = Offset(w / 2f, h / 2f)
+        val coinBrush = Brush.linearGradient(
+            colors = listOf(Color(0xFF34D399), Color(0xFF10B981), Color(0xFF059669)),
+            start = Offset(w * 0.15f, h * 0.10f),
+            end = Offset(w * 0.85f, h * 0.90f)
+        )
+        drawCircle(brush = coinBrush, radius = radius, center = center)
+        drawCircle(
+            color = Color.White.copy(alpha = 0.28f),
+            radius = radius * 0.82f,
+            center = center,
+            style = Stroke(width = w * 0.045f)
+        )
+        val s = Stroke(width = w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawLine(Color.White, Offset(w * 0.50f, h * 0.22f), Offset(w * 0.50f, h * 0.78f), strokeWidth = s.width * 0.9f, cap = StrokeCap.Round)
         drawPath(Path().apply {
-            moveTo(w * 0.68f, h * 0.30f)
-            cubicTo(w * 0.68f, h * 0.20f, w * 0.32f, h * 0.20f, w * 0.32f, h * 0.36f)
-            cubicTo(w * 0.32f, h * 0.50f, w * 0.68f, h * 0.50f, w * 0.68f, h * 0.64f)
-            cubicTo(w * 0.68f, h * 0.80f, w * 0.32f, h * 0.80f, w * 0.32f, h * 0.70f)
-        }, color, style = s)
+            moveTo(w * 0.64f, h * 0.36f)
+            cubicTo(w * 0.64f, h * 0.27f, w * 0.36f, h * 0.27f, w * 0.36f, h * 0.39f)
+            cubicTo(w * 0.36f, h * 0.50f, w * 0.64f, h * 0.50f, w * 0.64f, h * 0.61f)
+            cubicTo(w * 0.64f, h * 0.73f, w * 0.36f, h * 0.73f, w * 0.36f, h * 0.64f)
+        }, Color.White, style = s)
     }
 }
 
+/** Moradia / Aluguel: casa preenchida moderna com telhado e porta branca */
 @Composable
 private fun HomeVector(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
-        val s = Stroke(width = w * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawPath(Path().apply {
-            moveTo(w * 0.14f, h * 0.48f)
-            lineTo(w * 0.50f, h * 0.18f)
-            lineTo(w * 0.86f, h * 0.48f)
-        }, color, style = s)
-        drawPath(Path().apply {
-            moveTo(w * 0.24f, h * 0.46f)
-            lineTo(w * 0.24f, h * 0.82f)
-            lineTo(w * 0.76f, h * 0.82f)
-            lineTo(w * 0.76f, h * 0.46f)
-        }, color, style = s)
+        val brush = Brush.linearGradient(
+            colors = listOf(Color(0xFF38BDF8), Color(0xFF2563EB)),
+            start = Offset(w * 0.2f, h * 0.15f),
+            end = Offset(w * 0.8f, h * 0.88f)
+        )
+        // Corpo da casa preenchido
+        val house = Path().apply {
+            moveTo(w * 0.50f, h * 0.14f)
+            lineTo(w * 0.88f, h * 0.48f)
+            lineTo(w * 0.78f, h * 0.48f)
+            lineTo(w * 0.78f, h * 0.84f)
+            lineTo(w * 0.22f, h * 0.84f)
+            lineTo(w * 0.22f, h * 0.48f)
+            lineTo(w * 0.12f, h * 0.48f)
+            close()
+        }
+        drawPath(house, brush = brush)
+        // Porta arredondada branca
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.92f),
+            topLeft = Offset(w * 0.41f, h * 0.56f),
+            size = Size(w * 0.18f, h * 0.28f),
+            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+        )
     }
 }
 
+/** Mercado / Alimentação: sacola preenchida âmbar-laranja */
 @Composable
 private fun BagVector(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
-        val s = Stroke(width = w * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawRoundRect(color, Offset(w * 0.18f, h * 0.32f), Size(w * 0.64f, h * 0.52f), CornerRadius(w * 0.12f, w * 0.12f), style = s)
+        val brush = Brush.linearGradient(
+            colors = listOf(Color(0xFFFBBF24), Color(0xFFEA580C)),
+            start = Offset(w * 0.2f, h * 0.25f),
+            end = Offset(w * 0.8f, h * 0.88f)
+        )
+        val handleStroke = Stroke(width = w * 0.095f, cap = StrokeCap.Round)
         drawPath(Path().apply {
-            moveTo(w * 0.36f, h * 0.32f)
-            cubicTo(w * 0.36f, h * 0.14f, w * 0.64f, h * 0.14f, w * 0.64f, h * 0.32f)
-        }, color, style = s)
+            moveTo(w * 0.34f, h * 0.34f)
+            cubicTo(w * 0.34f, h * 0.12f, w * 0.66f, h * 0.12f, w * 0.66f, h * 0.34f)
+        }, Color(0xFFF59E0B), style = handleStroke)
+        drawRoundRect(
+            brush = brush,
+            topLeft = Offset(w * 0.16f, h * 0.32f),
+            size = Size(w * 0.68f, h * 0.54f),
+            cornerRadius = CornerRadius(w * 0.14f, w * 0.14f)
+        )
+        drawCircle(Color.White.copy(alpha = 0.85f), radius = w * 0.055f, center = Offset(w * 0.36f, h * 0.46f))
+        drawCircle(Color.White.copy(alpha = 0.85f), radius = w * 0.055f, center = Offset(w * 0.64f, h * 0.46f))
     }
 }
 
+/** Outros / Genérico: etiqueta preenchida moderna */
 @Composable
 private fun TagVector(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
-        val s = Stroke(width = w * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawCircle(color, radius = w * 0.34f, center = Offset(w * 0.50f, h * 0.50f), style = s)
-        drawCircle(color, radius = w * 0.09f, center = Offset(w * 0.50f, h * 0.50f))
+        val tag = Path().apply {
+            moveTo(w * 0.20f, h * 0.20f)
+            lineTo(w * 0.54f, h * 0.20f)
+            lineTo(w * 0.86f, h * 0.52f)
+            lineTo(w * 0.52f, h * 0.86f)
+            lineTo(w * 0.20f, h * 0.54f)
+            close()
+        }
+        drawPath(tag, color = color)
+        drawCircle(Color.White, radius = w * 0.08f, center = Offset(w * 0.37f, h * 0.37f))
     }
 }

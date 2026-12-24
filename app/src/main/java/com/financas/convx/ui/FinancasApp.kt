@@ -1146,7 +1146,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.3.4 · Dados salvos localmente",
+                            "Finanças Az · v1.3.5 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
