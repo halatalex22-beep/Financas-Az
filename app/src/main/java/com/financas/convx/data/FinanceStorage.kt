@@ -18,7 +18,10 @@ data class UserSettings(
     val hapticsEnabled: Boolean = true,
     val monthlyGoal: Double = 0.0,
     val closingDay: Int = 1,
-    val isLoggedIn: Boolean = false
+    val isLoggedIn: Boolean = false,
+    val biometricLock: Boolean = false,
+    val dueRemindersEnabled: Boolean = true,
+    val autoRepeatFixed: Boolean = true
 )
 
 class FinanceStorage(context: Context) {
@@ -37,7 +40,10 @@ class FinanceStorage(context: Context) {
             hapticsEnabled = prefs.getBoolean("haptics", true),
             monthlyGoal = prefs.getFloat("monthly_goal", 0f).toDouble(),
             closingDay = prefs.getInt("closing_day", 1).coerceIn(1, 31),
-            isLoggedIn = prefs.getBoolean("is_logged_in", false)
+            isLoggedIn = prefs.getBoolean("is_logged_in", false),
+            biometricLock = prefs.getBoolean("biometric_lock", false),
+            dueRemindersEnabled = prefs.getBoolean("due_reminders", true),
+            autoRepeatFixed = prefs.getBoolean("auto_repeat_fixed", true)
         )
     }
 
@@ -53,6 +59,9 @@ class FinanceStorage(context: Context) {
             .putFloat("monthly_goal", s.monthlyGoal.toFloat())
             .putInt("closing_day", s.closingDay)
             .putBoolean("is_logged_in", s.isLoggedIn)
+            .putBoolean("biometric_lock", s.biometricLock)
+            .putBoolean("due_reminders", s.dueRemindersEnabled)
+            .putBoolean("auto_repeat_fixed", s.autoRepeatFixed)
             .apply()
     }
 
@@ -92,23 +101,28 @@ class FinanceStorage(context: Context) {
 
     fun loadEntries(): List<BudgetEntry> {
         val raw = prefs.getString("entries_json", null) ?: return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
-                BudgetEntry(
-                    id = o.getString("id"),
-                    title = o.getString("title"),
-                    category = Category.entries.firstOrNull { it.name == o.optString("category") } ?: Category.OUTROS,
-                    type = EntryType.entries.firstOrNull { it.name == o.optString("type") } ?: EntryType.EXPENSE,
-                    amount = o.optDouble("amount", 0.0),
-                    isFixed = o.optBoolean("isFixed", false),
-                    isPending = o.optBoolean("isPending", false),
-                    monthKey = o.optString("monthKey", "")
-                )
-            }
-        }.getOrDefault(emptyList())
+        return parseEntries(raw)
     }
+
+    private fun parseEntries(raw: String): List<BudgetEntry> = runCatching {
+        val arr = JSONArray(raw)
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            val due = o.optInt("dueDay", -1)
+            BudgetEntry(
+                id = o.getString("id"),
+                title = o.getString("title"),
+                category = Category.entries.firstOrNull { it.name == o.optString("category") } ?: Category.OUTROS,
+                type = EntryType.entries.firstOrNull { it.name == o.optString("type") } ?: EntryType.EXPENSE,
+                amount = o.optDouble("amount", 0.0),
+                isFixed = o.optBoolean("isFixed", false),
+                isPending = o.optBoolean("isPending", false),
+                monthKey = o.optString("monthKey", ""),
+                wallet = WalletAccount.entries.firstOrNull { it.name == o.optString("wallet") } ?: WalletAccount.PIX,
+                dueDay = if (due in 1..31) due else null
+            )
+        }
+    }.getOrDefault(emptyList())
 
     fun saveEntries(list: List<BudgetEntry>) {
         val arr = JSONArray()
@@ -122,6 +136,8 @@ class FinanceStorage(context: Context) {
                 put("isFixed", e.isFixed)
                 put("isPending", e.isPending)
                 put("monthKey", e.monthKey)
+                put("wallet", e.wallet.name)
+                if (e.dueDay != null) put("dueDay", e.dueDay)
             })
         }
         prefs.edit().putString("entries_json", arr.toString()).apply()
@@ -129,21 +145,24 @@ class FinanceStorage(context: Context) {
 
     fun loadDaily(): List<DailyExpense> {
         val raw = prefs.getString("daily_json", null) ?: return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
-                DailyExpense(
-                    id = o.getString("id"),
-                    title = o.getString("title"),
-                    day = o.optInt("day", 1),
-                    amount = o.optDouble("amount", 0.0),
-                    category = Category.entries.firstOrNull { it.name == o.optString("category") } ?: Category.OUTROS,
-                    monthKey = o.optString("monthKey", "")
-                )
-            }
-        }.getOrDefault(emptyList())
+        return parseDaily(raw)
     }
+
+    private fun parseDaily(raw: String): List<DailyExpense> = runCatching {
+        val arr = JSONArray(raw)
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            DailyExpense(
+                id = o.getString("id"),
+                title = o.getString("title"),
+                day = o.optInt("day", 1),
+                amount = o.optDouble("amount", 0.0),
+                category = Category.entries.firstOrNull { it.name == o.optString("category") } ?: Category.OUTROS,
+                monthKey = o.optString("monthKey", ""),
+                wallet = WalletAccount.entries.firstOrNull { it.name == o.optString("wallet") } ?: WalletAccount.PIX
+            )
+        }
+    }.getOrDefault(emptyList())
 
     fun saveDaily(list: List<DailyExpense>) {
         val arr = JSONArray()
@@ -155,6 +174,7 @@ class FinanceStorage(context: Context) {
                 put("amount", d.amount)
                 put("category", d.category.name)
                 put("monthKey", d.monthKey)
+                put("wallet", d.wallet.name)
             })
         }
         prefs.edit().putString("daily_json", arr.toString()).apply()
@@ -162,22 +182,24 @@ class FinanceStorage(context: Context) {
 
     fun loadInstallments(): List<InstallmentItem> {
         val raw = prefs.getString("installments_json", null) ?: return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
-                InstallmentItem(
-                    id = o.getString("id"),
-                    title = o.getString("title"),
-                    card = o.optString("card", "Cartão"),
-                    monthlyAmount = o.optDouble("monthlyAmount", 0.0),
-                    paid = o.optInt("paid", 0),
-                    total = o.optInt("total", 1),
-                    color = Color(o.optInt("color", Color(0xFF0A84FF).toArgb()))
-                )
-            }
-        }.getOrDefault(emptyList())
+        return parseInstallments(raw)
     }
+
+    private fun parseInstallments(raw: String): List<InstallmentItem> = runCatching {
+        val arr = JSONArray(raw)
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            InstallmentItem(
+                id = o.getString("id"),
+                title = o.getString("title"),
+                card = o.optString("card", "Cartão"),
+                monthlyAmount = o.optDouble("monthlyAmount", 0.0),
+                paid = o.optInt("paid", 0),
+                total = o.optInt("total", 1),
+                color = Color(o.optInt("color", Color(0xFF0A84FF).toArgb()))
+            )
+        }
+    }.getOrDefault(emptyList())
 
     fun saveInstallments(list: List<InstallmentItem>) {
         val arr = JSONArray()
@@ -197,21 +219,23 @@ class FinanceStorage(context: Context) {
 
     fun loadInvestments(): List<InvestmentItem> {
         val raw = prefs.getString("investments_json", null) ?: return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
-                InvestmentItem(
-                    id = o.getString("id"),
-                    name = o.getString("name"),
-                    kind = o.optString("kind", "Renda Fixa"),
-                    invested = o.optDouble("invested", 0.0),
-                    current = o.optDouble("current", 0.0),
-                    color = Color(o.optInt("color", Color(0xFF10B981).toArgb()))
-                )
-            }
-        }.getOrDefault(emptyList())
+        return parseInvestments(raw)
     }
+
+    private fun parseInvestments(raw: String): List<InvestmentItem> = runCatching {
+        val arr = JSONArray(raw)
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            InvestmentItem(
+                id = o.getString("id"),
+                name = o.getString("name"),
+                kind = o.optString("kind", "Renda Fixa"),
+                invested = o.optDouble("invested", 0.0),
+                current = o.optDouble("current", 0.0),
+                color = Color(o.optInt("color", Color(0xFF10B981).toArgb()))
+            )
+        }
+    }.getOrDefault(emptyList())
 
     fun saveInvestments(list: List<InvestmentItem>) {
         val arr = JSONArray()
@@ -226,5 +250,81 @@ class FinanceStorage(context: Context) {
             })
         }
         prefs.edit().putString("investments_json", arr.toString()).apply()
+    }
+
+    // -------------------------------------------------------------------------
+    // Backup Completo JSON & Exportação CSV
+    // -------------------------------------------------------------------------
+
+    fun exportAllToJson(): String {
+        val root = JSONObject()
+        root.put("app", "FinancasAz")
+        root.put("version", "1.4.0")
+        root.put("exportedAt", System.currentTimeMillis())
+        root.put("entries", JSONArray(prefs.getString("entries_json", "[]") ?: "[]"))
+        root.put("daily", JSONArray(prefs.getString("daily_json", "[]") ?: "[]"))
+        root.put("installments", JSONArray(prefs.getString("installments_json", "[]") ?: "[]"))
+        root.put("investments", JSONArray(prefs.getString("investments_json", "[]") ?: "[]"))
+        val s = loadSettings()
+        root.put("settings", JSONObject().apply {
+            put("userName", s.userName)
+            put("userTagline", s.userTagline)
+            put("monthlyGoal", s.monthlyGoal)
+            put("closingDay", s.closingDay)
+            put("accent", s.accent.name)
+            put("isDark", s.isDark)
+        })
+        return root.toString(2)
+    }
+
+    fun importAllFromJson(raw: String): Boolean = runCatching {
+        val root = JSONObject(raw)
+        if (root.has("entries")) {
+            saveEntries(parseEntries(root.getJSONArray("entries").toString()))
+        }
+        if (root.has("daily")) {
+            saveDaily(parseDaily(root.getJSONArray("daily").toString()))
+        }
+        if (root.has("installments")) {
+            saveInstallments(parseInstallments(root.getJSONArray("installments").toString()))
+        }
+        if (root.has("investments")) {
+            saveInvestments(parseInvestments(root.getJSONArray("investments").toString()))
+        }
+        if (root.has("settings")) {
+            val so = root.getJSONObject("settings")
+            val cur = loadSettings()
+            val accent = AccentPreset.entries.firstOrNull { it.name == so.optString("accent") } ?: cur.accent
+            saveSettings(
+                cur.copy(
+                    userName = so.optString("userName", cur.userName),
+                    userTagline = so.optString("userTagline", cur.userTagline),
+                    monthlyGoal = so.optDouble("monthlyGoal", cur.monthlyGoal),
+                    closingDay = so.optInt("closingDay", cur.closingDay).coerceIn(1, 31),
+                    accent = accent
+                )
+            )
+        }
+        true
+    }.getOrDefault(false)
+
+    fun exportMonthToCsv(
+        monthEntries: List<BudgetEntry>,
+        monthDaily: List<DailyExpense>,
+        monthLabel: String
+    ): String = buildString {
+        appendLine("Periodo,Origem,Descricao,Categoria,Conta,Tipo,Valor,Fixo,Pendente,Vencimento")
+        monthEntries.forEach { e ->
+            val safeTitle = e.title.replace("\"", "\"\"")
+            appendLine(
+                "\"$monthLabel\",Orcamento,\"$safeTitle\",${e.category.label},${e.wallet.label},${e.type.label},${"%.2f".format(java.util.Locale.US, e.amount)},${if (e.isFixed) "Sim" else "Nao"},${if (e.isPending) "Sim" else "Nao"},${e.dueDay ?: ""}"
+            )
+        }
+        monthDaily.forEach { d ->
+            val safeTitle = d.title.replace("\"", "\"\"")
+            appendLine(
+                "\"$monthLabel\",Diario,\"$safeTitle\",${d.category.label},${d.wallet.label},Despesa,${"%.2f".format(java.util.Locale.US, d.amount)},Nao,Nao,Dia ${d.day}"
+            )
+        }
     }
 }

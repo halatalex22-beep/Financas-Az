@@ -29,6 +29,17 @@ enum class Category(val label: String, val color: Color) {
     OUTROS("Outros", Color(0xFF94A3B8))
 }
 
+enum class WalletAccount(val label: String, val color: Color) {
+    PIX("Pix", Color(0xFF10B981)),
+    NUBANK("Nubank", Color(0xFF9333EA)),
+    INTER("Inter", Color(0xFFFF7A00)),
+    ITAU("Itaú", Color(0xFFEC7000)),
+    MERCADO_PAGO("Mercado Pago", Color(0xFF00B1EA)),
+    PICPAY("PicPay", Color(0xFF21C25E)),
+    DINHEIRO("Dinheiro", Color(0xFF38BDF8)),
+    CARTAO("Cartão", Color(0xFF6366F1))
+}
+
 data class BudgetEntry(
     val id: String,
     val title: String,
@@ -37,7 +48,9 @@ data class BudgetEntry(
     val amount: Double,
     val isFixed: Boolean,
     val isPending: Boolean = false,
-    val monthKey: String = ""
+    val monthKey: String = "",
+    val wallet: WalletAccount = WalletAccount.PIX,
+    val dueDay: Int? = null
 )
 
 data class DailyExpense(
@@ -46,7 +59,8 @@ data class DailyExpense(
     val day: Int,
     val amount: Double,
     val category: Category,
-    val monthKey: String = ""
+    val monthKey: String = "",
+    val wallet: WalletAccount = WalletAccount.PIX
 )
 
 data class InstallmentItem(

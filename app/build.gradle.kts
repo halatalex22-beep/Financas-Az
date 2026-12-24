@@ -11,8 +11,8 @@ android {
         applicationId = "com.financas.convx"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.3.8"
+        versionCode = 25
+        versionName = "1.4.0"
     }
 
     val releaseStorePath = System.getenv("RELEASE_STORE_FILE")
@@ -68,6 +68,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.12.4")
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")

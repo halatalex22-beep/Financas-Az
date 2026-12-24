@@ -736,3 +736,75 @@ private fun AuthPasswordField(
         modifier = Modifier.fillMaxWidth()
     )
 }
+
+@Composable
+fun BiometricLockScreen(
+    userName: String,
+    errorMessage: String?,
+    onUnlockClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 28.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Spacer(Modifier.height(24.dp))
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            AzBrandEmblem(size = 88.dp)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Finanças Az bloqueado",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp,
+                color = ConvxColors.TextPrimary,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "Olá, $userName. Confirme sua identidade para visualizar seus saldos.",
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = ConvxColors.TextSecondary,
+                textAlign = TextAlign.Center
+            )
+            if (!errorMessage.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(ConvxColors.AccentCoral.copy(alpha = 0.14f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = errorMessage,
+                        fontSize = 12.5.sp,
+                        color = ConvxColors.AccentCoral,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+
+        LiquidGlassButton(
+            onClick = onUnlockClick,
+            isActive = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+        ) {
+            Text(
+                text = "Desbloquear com biometria",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = ConvxColors.ActiveText
+            )
+        }
+    }
+}
