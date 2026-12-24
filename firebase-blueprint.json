@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile metadata synced from Google Sign-In and Minha Conta.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID (immutable).",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional user email address.",
+          "maxLength": 320
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile photo HTTPS URL from Google Sign-In.",
+          "maxLength": 2048
+        },
+        "tagline": {
+          "type": "string",
+          "description": "Optional short profile subtitle.",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "FinanceSnapshot": {
+      "title": "FinanceSnapshot",
+      "description": "Encrypted/serialized JSON backup of the user's personal finance state (budgets, daily expenses, installments, investments, wallets, savings goals, categories, settings).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching parent userId (immutable).",
+          "maxLength": 128
+        },
+        "payloadJson": {
+          "type": "string",
+          "description": "JSON string exported by FinanceStorage.exportBackupJson().",
+          "maxLength": 500000
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Backup schema version number (1..100)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last cloud sync."
+        }
+      },
+      "required": ["uid", "payloadJson", "schemaVersion", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Owner-only user profile document."
+    },
+    "/users/{userId}/snapshots/{snapshotId}": {
+      "schema": "FinanceSnapshot",
+      "description": "Owner-only personal finance cloud sync snapshot (document ID: latest)."
+    }
+  }
+}

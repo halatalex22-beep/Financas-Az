@@ -598,4 +598,43 @@ class FinanceStorage(context: Context) {
     fun clearProfileAvatar() {
         runCatching { avatarFile().delete() }
     }
+
+    /** Baixa a foto da conta Google (em alta resolução) e salva localmente para uso offline e no dock. */
+    fun saveProfileAvatarFromUrl(rawUrl: String): Boolean = runCatching {
+        val urlStr = rawUrl.trim()
+            .replace("=s96-c", "=s360-c")
+            .replace("=s64-c", "=s360-c")
+        if (!urlStr.startsWith("https://") && !urlStr.startsWith("http://")) return false
+        val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 8000
+            instanceFollowRedirects = true
+        }
+        try {
+            if (conn.responseCode !in 200..299) return false
+            val decoded = conn.inputStream.use { stream ->
+                android.graphics.BitmapFactory.decodeStream(stream)
+            } ?: return false
+            val side = minOf(decoded.width, decoded.height)
+            val x = (decoded.width - side) / 2
+            val y = (decoded.height - side) / 2
+            val square = android.graphics.Bitmap.createBitmap(decoded, x, y, side, side)
+            val finalBmp = android.graphics.Bitmap.createScaledBitmap(square, 360, 360, true)
+            avatarFile().outputStream().use { out ->
+                finalBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+            }
+            if (square !== decoded) square.recycle()
+            if (finalBmp !== square) finalBmp.recycle()
+            decoded.recycle()
+            true
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrDefault(false)
+
+    fun getLastCloudSyncMillis(): Long = prefs.getLong("last_cloud_sync_ms", 0L)
+
+    fun setLastCloudSyncMillis(ts: Long) {
+        prefs.edit().putLong("last_cloud_sync_ms", ts).apply()
+    }
 }

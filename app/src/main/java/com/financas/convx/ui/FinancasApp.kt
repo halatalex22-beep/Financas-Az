@@ -409,6 +409,101 @@ fun FinancasApp(
         }
     }
 
+    var firebaseUser by remember { mutableStateOf(com.financas.convx.data.FirebaseSyncManager.currentUser) }
+    var isCloudBusy by remember { mutableStateOf(false) }
+    var lastCloudSyncMs by remember { mutableStateOf(storage.getLastCloudSyncMillis()) }
+
+    fun reloadAllFromStorage() {
+        entries.clear(); entries.addAll(storage.loadEntries())
+        daily.clear(); daily.addAll(storage.loadDaily())
+        installments.clear(); installments.addAll(storage.loadInstallments())
+        investments.clear(); investments.addAll(storage.loadInvestments())
+        goals.clear(); goals.addAll(storage.loadGoals())
+        categoryLimits.clear(); categoryLimits.putAll(storage.loadCategoryLimits())
+    }
+
+    fun startGoogleSignIn(navigateHomeOnSuccess: Boolean) {
+        val activity = context as? android.app.Activity
+        if (activity == null) {
+            showToast("Não foi possível abrir o login do Google.")
+            return
+        }
+        scope.launch {
+            isCloudBusy = true
+            val res = com.financas.convx.data.FirebaseSyncManager.signInWithGoogle(activity)
+            res.onSuccess { user ->
+                firebaseUser = user
+                val updated = settings.copy(
+                    userName = user.displayName?.takeIf { it.isNotBlank() } ?: settings.userName,
+                    userEmail = user.email?.takeIf { it.isNotBlank() } ?: settings.userEmail,
+                    isLoggedIn = true
+                )
+                onUpdateSettings(updated)
+
+                // Baixa foto da conta Google automaticamente (em background)
+                val photoUrl = user.photoUrl?.toString()
+                if (!photoUrl.isNullOrBlank()) {
+                    val downloaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        storage.saveProfileAvatarFromUrl(photoUrl)
+                    }
+                    if (downloaded) {
+                        avatarBitmap = storage.loadProfileAvatarBitmap()
+                    }
+                }
+
+                // Sincroniza perfil e puxa backup da nuvem (ou envia dados locais na primeira vez)
+                com.financas.convx.data.FirebaseSyncManager.syncProfile(user, updated)
+                val pullRes = com.financas.convx.data.FirebaseSyncManager.pullBackupIfExists(storage, pushIfMissing = true)
+                pullRes.onSuccess { restored ->
+                    if (restored) {
+                        reloadAllFromStorage()
+                        onUpdateSettings(
+                            storage.loadSettings().copy(
+                                userName = user.displayName?.takeIf { it.isNotBlank() } ?: updated.userName,
+                                userEmail = user.email?.takeIf { it.isNotBlank() } ?: updated.userEmail,
+                                isLoggedIn = true
+                            )
+                        )
+                        showToast("Conectado ao Google e dados restaurados da nuvem ✓")
+                    } else {
+                        showToast("Conectado ao Google · Backup salvo na nuvem ✓")
+                    }
+                    lastCloudSyncMs = storage.getLastCloudSyncMillis()
+                }.onFailure {
+                    showToast("Conectado ao Google ✓ (nuvem aguardando conexão)")
+                }
+
+                if (navigateHomeOnSuccess) {
+                    currentScreen = AppScreen.HOME
+                }
+            }.onFailure { err ->
+                if (err !is androidx.credentials.exceptions.GetCredentialCancellationException) {
+                    showToast("Login Google cancelado ou indisponível.")
+                }
+            }
+            isCloudBusy = false
+        }
+    }
+
+    // Auto-sync silencioso para Firestore (debounce 2.5s) quando conectado ao Google
+    LaunchedEffect(
+        firebaseUser?.uid,
+        entries.size,
+        daily.size,
+        installments.size,
+        investments.size,
+        goals.size,
+        categoryLimits.size,
+        settings
+    ) {
+        if (firebaseUser != null) {
+            kotlinx.coroutines.delay(2500)
+            com.financas.convx.data.FirebaseSyncManager.pushBackup(storage).onSuccess {
+                lastCloudSyncMs = storage.getLastCloudSyncMillis()
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (settings.dueRemindersEnabled) {
             DueReminderManager.checkAndNotify(context, notifyEvenIfEmpty = false)
@@ -504,7 +599,9 @@ fun FinancasApp(
                         onContinueGuest = {
                             onUpdateSettings(settings.copy(isLoggedIn = true))
                             currentScreen = AppScreen.HOME
-                        }
+                        },
+                        onGoogleSignIn = { startGoogleSignIn(navigateHomeOnSuccess = true) },
+                        isGoogleLoading = isCloudBusy
                     )
                 }
 
@@ -1696,6 +1793,187 @@ fun FinancasApp(
                             }
                         }
 
+                        // Nuvem Firebase & Conta Google (Auth + Firestore + Foto Google)
+                        SectionLabel("NUVEM FIREBASE & GOOGLE")
+                        LiquidGlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            tintColor = ConvxColors.Surface,
+                            borderColor = ConvxColors.GlassBorderSubtle,
+                            contentPadding = PaddingValues(16.dp)
+                        ) {
+                            val connectedUser = firebaseUser
+                            if (connectedUser == null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(
+                                        text = "Sincronize seus lançamentos, metas e foto de perfil com o Google Firebase.",
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        color = ConvxColors.TextSecondary
+                                    )
+                                    LiquidGlassButton(
+                                        onClick = { if (!isCloudBusy) startGoogleSignIn(navigateHomeOnSuccess = false) },
+                                        isActive = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            GoogleGIcon(modifier = Modifier.size(18.dp))
+                                            Text(
+                                                text = if (isCloudBusy) "Conectando..." else "Conectar conta Google",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ConvxColors.ActiveText
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                val syncLabel = remember(lastCloudSyncMs) {
+                                    if (lastCloudSyncMs <= 0L) "Sincronização automática ativa"
+                                    else {
+                                        val fmt = java.text.SimpleDateFormat("dd/MM 'às' HH:mm", java.util.Locale("pt", "BR"))
+                                        "Último sync: ${fmt.format(java.util.Date(lastCloudSyncMs))}"
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .background(ConvxColors.AccentEmerald, CircleShape)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Conectado com Google",
+                                                fontSize = 14.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ConvxColors.TextPrimary
+                                            )
+                                            Text(
+                                                text = connectedUser.email ?: settings.userEmail,
+                                                fontSize = 12.sp,
+                                                color = ConvxColors.TextSecondary
+                                            )
+                                            Text(
+                                                text = syncLabel,
+                                                fontSize = 11.5.sp,
+                                                color = ConvxColors.AccentEmerald
+                                            )
+                                        }
+                                    }
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        LiquidGlassButton(
+                                            onClick = {
+                                                if (!isCloudBusy) {
+                                                    scope.launch {
+                                                        isCloudBusy = true
+                                                        com.financas.convx.data.FirebaseSyncManager.syncProfile(connectedUser, settings)
+                                                        com.financas.convx.data.FirebaseSyncManager.pushBackup(storage)
+                                                            .onSuccess {
+                                                                lastCloudSyncMs = storage.getLastCloudSyncMillis()
+                                                                showToast("Backup enviado para o Firebase ✓")
+                                                            }
+                                                            .onFailure { showToast("Erro ao sincronizar com a nuvem.") }
+                                                        isCloudBusy = false
+                                                    }
+                                                }
+                                            },
+                                            isActive = true,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = if (isCloudBusy) "Salvando..." else "Sincronizar",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ConvxColors.ActiveText
+                                            )
+                                        }
+                                        LiquidGlassButton(
+                                            onClick = {
+                                                if (!isCloudBusy) {
+                                                    scope.launch {
+                                                        isCloudBusy = true
+                                                        com.financas.convx.data.FirebaseSyncManager.pullBackupIfExists(storage, pushIfMissing = false)
+                                                            .onSuccess { restored ->
+                                                                if (restored) {
+                                                                    reloadAllFromStorage()
+                                                                    lastCloudSyncMs = storage.getLastCloudSyncMillis()
+                                                                    showToast("Dados restaurados da nuvem ✓")
+                                                                } else {
+                                                                    showToast("Nenhum backup encontrado na nuvem.")
+                                                                }
+                                                            }
+                                                            .onFailure { showToast("Erro ao restaurar da nuvem.") }
+                                                        isCloudBusy = false
+                                                    }
+                                                }
+                                            },
+                                            isActive = false,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = "Restaurar",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = ConvxColors.TextPrimary
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val googlePhoto = connectedUser.photoUrl?.toString()
+                                        if (!googlePhoto.isNullOrBlank()) {
+                                            Text(
+                                                text = "Usar foto do Google",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = ConvxColors.Accent,
+                                                modifier = Modifier.clickable {
+                                                    scope.launch {
+                                                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                            storage.saveProfileAvatarFromUrl(googlePhoto)
+                                                        }
+                                                        if (ok) {
+                                                            avatarBitmap = storage.loadProfileAvatarBitmap()
+                                                            showToast("Foto da conta Google aplicada ✓")
+                                                        } else {
+                                                            showToast("Não foi possível baixar a foto do Google.")
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                        } else {
+                                            Spacer(modifier = Modifier.width(1.dp))
+                                        }
+                                        Text(
+                                            text = "Desconectar Google",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = ConvxColors.AccentCoral,
+                                            modifier = Modifier.clickable {
+                                                scope.launch {
+                                                    com.financas.convx.data.FirebaseSyncManager.signOut(context)
+                                                    firebaseUser = null
+                                                    showToast("Conta Google desconectada")
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // Resumo Geral da Conta (métricas reais 2x2)
                         SectionLabel("RESUMO DA CONTA")
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2200,7 +2478,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.6.1 · Dados salvos localmente",
+                            "Finanças Az · v1.7.0 · Firebase + Local",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,

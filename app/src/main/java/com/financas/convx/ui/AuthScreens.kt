@@ -91,7 +91,9 @@ fun WelcomeScreen(
     hasExistingAccount: Boolean,
     onGoToLogin: () -> Unit,
     onGoToRegister: () -> Unit,
-    onContinueGuest: () -> Unit
+    onContinueGuest: () -> Unit,
+    onGoogleSignIn: () -> Unit = {},
+    isGoogleLoading: Boolean = false
 ) {
     val isDark = ConvxColors.IsDark
     val accent = ConvxColors.Accent
@@ -307,7 +309,7 @@ fun WelcomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 LiquidGlassButton(
-                    onClick = if (hasExistingAccount) onGoToLogin else onGoToRegister,
+                    onClick = { if (!isGoogleLoading) onGoogleSignIn() },
                     backdrop = heroBackdrop,
                     isActive = true,
                     modifier = Modifier
@@ -315,26 +317,32 @@ fun WelcomeScreen(
                         .height(54.dp),
                     contentPadding = PaddingValues(horizontal = 20.dp)
                 ) {
-                    Text(
-                        text = if (hasExistingAccount) "Entrar na minha conta" else "Começar agora",
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ConvxColors.ActiveText
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GoogleGIcon(modifier = Modifier.size(20.dp))
+                        Text(
+                            text = if (isGoogleLoading) "Conectando ao Google..." else "Continuar com Google",
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ConvxColors.ActiveText
+                        )
+                    }
                 }
 
                 LiquidGlassButton(
-                    onClick = if (hasExistingAccount) onGoToRegister else onGoToLogin,
+                    onClick = if (hasExistingAccount) onGoToLogin else onGoToRegister,
                     backdrop = heroBackdrop,
                     isActive = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
+                        .height(52.dp),
                     contentPadding = PaddingValues(horizontal = 20.dp)
                 ) {
                     Text(
-                        text = if (hasExistingAccount) "Criar nova conta" else "Já tenho uma conta",
-                        fontSize = 15.sp,
+                        text = if (hasExistingAccount) "Entrar com e-mail local" else "Criar conta local",
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = ConvxColors.TextPrimary
                     )
@@ -352,6 +360,66 @@ fun WelcomeScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun GoogleGIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.19f, cap = StrokeCap.Butt)
+        val inset = w * 0.12f
+        val arcSize = Size(w - inset * 2f, h - inset * 2f)
+        val topLeft = Offset(inset, inset)
+        // Vermelho (topo)
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = -145f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = stroke
+        )
+        // Amarelo (esquerda)
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 155f,
+            sweepAngle = 62f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = stroke
+        )
+        // Verde (baixo)
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 42f,
+            sweepAngle = 115f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = stroke
+        )
+        // Azul (direita)
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -8f,
+            sweepAngle = 55f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = stroke
+        )
+        // Barra horizontal do G
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(w * 0.52f, h * 0.50f),
+            end = Offset(w * 0.90f, h * 0.50f),
+            strokeWidth = w * 0.18f,
+            cap = StrokeCap.Butt
+        )
     }
 }
 

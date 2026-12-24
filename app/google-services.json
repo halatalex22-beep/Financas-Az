@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "241019547396",
+    "project_id": "genuine-equinox-n4flp",
+    "storage_bucket": "genuine-equinox-n4flp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:241019547396:android:f864bea0c1786ffce0aa51",
+        "android_client_info": {
+          "package_name": "com.financas.convx"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "241019547396-8g93jiukpa7sgj3vle05lap9g9aevf8i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.financas.convx",
+            "certificate_hash": "c9c590be282b62cb9ce20002c7585dbb18683a17"
+          }
+        },
+        {
+          "client_id": "241019547396-83siu5njcrqbcdseh4a3p7af6arbm80t.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5KjDuwJInaBq4eiS81vTZICZiZjEz61Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "241019547396-83siu5njcrqbcdseh4a3p7af6arbm80t.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
