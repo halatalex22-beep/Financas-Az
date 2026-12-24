@@ -1046,7 +1046,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.3.1 · Dados salvos localmente",
+                            "Finanças Az · v1.3.2 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
@@ -1082,7 +1082,7 @@ fun FinancasApp(
                             GlassTextField(
                                 value = title,
                                 onValueChange = { title = it },
-                                label = "Descrição (ex: Spotify, YouTube, Uber)",
+                                label = "Descrição (ex: Antigravity, Claude, Spotify)",
                                 modifier = Modifier.weight(1f)
                             )
                         }
