@@ -63,6 +63,7 @@ import com.financas.convx.ui.components.LiquidGlassButton
 import com.financas.convx.ui.components.LiquidGlassChip
 import com.financas.convx.ui.components.LiquidGlassSurface
 import com.financas.convx.ui.components.LocalBgBackdrop
+import com.financas.convx.ui.components.ServiceIconBadge
 import com.financas.convx.ui.theme.AccentPreset
 import com.financas.convx.ui.theme.ConvxColors
 import com.kyant.backdrop.Backdrop
@@ -406,7 +407,11 @@ fun FinancasApp(
                                                                                         verticalAlignment = Alignment.CenterVertically
                                                                                     ) {
                                                                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                                                            Box(Modifier.width(3.dp).height(26.dp).background(cat.color, CircleShape))
+                                                                                            ServiceIconBadge(
+                                                                                                title = item.title,
+                                                                                                category = item.category,
+                                                                                                size = 40.dp
+                                                                                            )
                                                                                             Column {
                                                                                                 Text(item.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
                                                                                                 Text(
@@ -462,12 +467,14 @@ fun FinancasApp(
                                                                         monthDaily.sortedByDescending { it.day }.forEachIndexed { idx, d ->
                                                                             Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                                                    Box(Modifier.size(34.dp).background(d.category.color.copy(alpha = 0.18f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                                                                                        Text("${d.day}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = d.category.color)
-                                                                                    }
+                                                                                    ServiceIconBadge(
+                                                                                        title = d.title,
+                                                                                        category = d.category,
+                                                                                        size = 38.dp
+                                                                                    )
                                                                                     Column {
                                                                                         Text(d.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
-                                                                                        Text(d.category.label, fontSize = 12.sp, color = ConvxColors.TextMuted)
+                                                                                        Text("Dia ${d.day} · ${d.category.label}", fontSize = 12.sp, color = ConvxColors.TextMuted)
                                                                                     }
                                                                                 }
                                                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -499,10 +506,16 @@ fun FinancasApp(
                                                                     Column {
                                                                         installments.forEachIndexed { idx, p ->
                                                                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                                                    Column {
-                                                                                        Text(p.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
-                                                                                        Text("${p.card} · ${p.paid}/${p.total} parcelas", fontSize = 12.sp, color = ConvxColors.TextMuted)
+                                                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                                                        ServiceIconBadge(
+                                                                                            title = "${p.title} ${p.card}",
+                                                                                            size = 38.dp
+                                                                                        )
+                                                                                        Column {
+                                                                                            Text(p.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
+                                                                                            Text("${p.card} · ${p.paid}/${p.total} parcelas", fontSize = 12.sp, color = ConvxColors.TextMuted)
+                                                                                        }
                                                                                     }
                                                                                     Text("${maskMoney(p.monthlyAmount)}/mês", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ConvxColors.TextPrimary)
                                                                                 }
@@ -547,7 +560,11 @@ fun FinancasApp(
                                                                             val pct = if (inv.invested > 0) ((inv.current - inv.invested) / inv.invested) * 100 else 0.0
                                                                             Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                                                    Box(Modifier.width(3.dp).height(28.dp).background(inv.color, CircleShape))
+                                                                                    ServiceIconBadge(
+                                                                                        title = "${inv.name} ${inv.kind}",
+                                                                                        category = Category.RENDA,
+                                                                                        size = 38.dp
+                                                                                    )
                                                                                     Column {
                                                                                         Text(inv.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
                                                                                         Text("${inv.kind} · ${maskMoney(inv.invested)}", fontSize = 12.sp, color = ConvxColors.TextMuted)
@@ -1029,7 +1046,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.2.2 · Dados salvos localmente",
+                            "Finanças Az · v1.3.0 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
@@ -1052,7 +1069,23 @@ fun FinancasApp(
                         title = if (ex == null) "Novo lançamento" else "Editar lançamento",
                         onBack = { currentScreen = AppScreen.HOME }
                     ) {
-                        GlassTextField(value = title, onValueChange = { title = it }, label = "Descrição")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ServiceIconBadge(
+                                title = title,
+                                category = category,
+                                size = 50.dp
+                            )
+                            GlassTextField(
+                                value = title,
+                                onValueChange = { title = it },
+                                label = "Descrição (ex: Spotify, YouTube, Uber)",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         GlassTextField(value = amountStr, onValueChange = { amountStr = it }, label = "Valor (R$)", keyboardType = KeyboardType.Decimal)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             EntryType.entries.forEach { t ->
