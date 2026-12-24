@@ -3,6 +3,7 @@ package com.financas.convx.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -86,6 +87,9 @@ private val MONTH_NAMES = listOf(
 )
 
 private enum class AppScreen {
+    WELCOME,
+    LOGIN,
+    REGISTER,
     HOME,
     ACCOUNT,
     OPTIONS,
@@ -108,11 +112,20 @@ fun FinancasApp(
 
     var isRefreshing by remember { mutableStateOf(false) }
     var justRefreshed by remember { mutableStateOf(false) }
-    var currentScreen by remember { mutableStateOf(AppScreen.HOME) }
+    var currentScreen by remember {
+        mutableStateOf(if (settings.isLoggedIn) AppScreen.HOME else AppScreen.WELCOME)
+    }
     var activeTab by remember { mutableStateOf(FinanceTab.ORCAMENTO) }
     var currentMonth by remember { mutableIntStateOf(now.get(Calendar.MONTH)) }
     var currentYear by remember { mutableIntStateOf(now.get(Calendar.YEAR)) }
     var showCategoryDetails by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = currentScreen != AppScreen.HOME && currentScreen != AppScreen.WELCOME) {
+        currentScreen = when (currentScreen) {
+            AppScreen.LOGIN, AppScreen.REGISTER -> AppScreen.WELCOME
+            else -> AppScreen.HOME
+        }
+    }
 
     // Dados persistidos no aparelho (sem dados fictícios)
     val entries = remember { mutableStateListOf<BudgetEntry>().apply { addAll(storage.loadEntries()) } }
@@ -148,6 +161,65 @@ fun FinancasApp(
             )
 
             when (currentScreen) {
+                AppScreen.WELCOME -> {
+                    WelcomeScreen(
+                        hasExistingAccount = storage.hasRegisteredAccount(),
+                        onGoToLogin = { currentScreen = AppScreen.LOGIN },
+                        onGoToRegister = { currentScreen = AppScreen.REGISTER },
+                        onContinueGuest = {
+                            onUpdateSettings(settings.copy(isLoggedIn = true))
+                            currentScreen = AppScreen.HOME
+                        }
+                    )
+                }
+
+                AppScreen.LOGIN -> {
+                    LoginScreen(
+                        initialEmail = storage.getRegisteredEmail().ifBlank { settings.userEmail },
+                        hasRegisteredAccount = storage.hasRegisteredAccount(),
+                        onBack = { currentScreen = AppScreen.WELCOME },
+                        onLogin = { email, password ->
+                            when {
+                                email.isBlank() || !email.contains("@") -> "Informe um e-mail válido."
+                                password.isBlank() -> "Digite sua senha."
+                                !storage.hasRegisteredAccount() -> "Nenhuma conta cadastrada ainda. Toque em Criar conta."
+                                !storage.authenticate(email, password) -> "E-mail ou senha incorretos."
+                                else -> {
+                                    onUpdateSettings(
+                                        settings.copy(
+                                            userEmail = email.trim().lowercase(),
+                                            isLoggedIn = true
+                                        )
+                                    )
+                                    currentScreen = AppScreen.HOME
+                                    null
+                                }
+                            }
+                        },
+                        onGoToRegister = { currentScreen = AppScreen.REGISTER }
+                    )
+                }
+
+                AppScreen.REGISTER -> {
+                    RegisterScreen(
+                        onBack = { currentScreen = AppScreen.WELCOME },
+                        onRegister = { name, email, password ->
+                            when {
+                                name.trim().length < 2 -> "Digite seu nome."
+                                email.isBlank() || !email.contains("@") -> "Informe um e-mail válido."
+                                password.length < 4 -> "A senha precisa ter pelo menos 4 caracteres."
+                                else -> {
+                                    val updated = storage.registerAccount(name, email, password, settings)
+                                    onUpdateSettings(updated)
+                                    currentScreen = AppScreen.HOME
+                                    null
+                                }
+                            }
+                        },
+                        onGoToLogin = { currentScreen = AppScreen.LOGIN }
+                    )
+                }
+
                 AppScreen.HOME -> {
                     val pullState = rememberPullToRefreshState()
                     val pullFraction = pullState.distanceFraction.coerceIn(0f, 1.3f)
@@ -712,6 +784,9 @@ fun FinancasApp(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(settings.userName, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ConvxColors.TextPrimary)
                                     Text(settings.userTagline, fontSize = 12.5.sp, color = ConvxColors.TextSecondary)
+                                    if (settings.userEmail.isNotBlank()) {
+                                        Text(settings.userEmail, fontSize = 12.sp, color = ConvxColors.TextMuted)
+                                    }
                                 }
                             }
                         }
@@ -820,6 +895,15 @@ fun FinancasApp(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Abrir Opções e Aparência", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.Accent)
+                            }
+                            LiquidGlassButton(
+                                onClick = {
+                                    onUpdateSettings(settings.copy(isLoggedIn = false))
+                                    currentScreen = AppScreen.WELCOME
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Sair da conta", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.AccentCoral)
                             }
                         }
                     }
@@ -1046,7 +1130,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.3.2 · Dados salvos localmente",
+                            "Finanças Az · v1.3.3 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
@@ -1482,32 +1566,54 @@ private fun FullScreenPage(
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+    val scrollState = rememberScrollState()
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Cabeçalho fixo abaixo da status bar (nunca corta ao rolar)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
         ) {
-            LiquidGlassButton(
-                onClick = onBack,
-                modifier = Modifier.size(44.dp),
-                contentPadding = PaddingValues(0.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                GlassChevronIcon(pointsRight = false, color = ConvxColors.TextPrimary, size = 19.dp)
+                LiquidGlassButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(44.dp),
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    GlassChevronIcon(pointsRight = false, color = ConvxColors.TextPrimary, size = 19.dp)
+                }
+                Text(
+                    text = title,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ConvxColors.TextPrimary
+                )
             }
-            Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = ConvxColors.TextPrimary)
+            if (scrollState.value > 6) {
+                HorizontalDivider(color = ConvxColors.GlassBorderSubtle)
+            }
         }
-        content()
-        Spacer(Modifier.height(24.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .imePadding(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Spacer(Modifier.height(2.dp))
+            content()
+            Spacer(Modifier.height(32.dp))
+        }
     }
 }
 
