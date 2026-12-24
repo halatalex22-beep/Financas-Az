@@ -679,7 +679,7 @@ fun FinancasApp(
                                 )
                         )
 
-                        // Controles flutuantes do topo (somente ••• à direita + cápsula de atualização)
+                        // Controles flutuantes do topo (olhinho + ••• à direita + cápsula de atualização)
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -687,15 +687,31 @@ fun FinancasApp(
                                 .statusBarsPadding()
                                 .padding(horizontal = 16.dp, vertical = 14.dp)
                         ) {
-                            LiquidGlassButton(
-                                onClick = { currentScreen = AppScreen.OPTIONS },
-                                backdrop = contentBackdrop,
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .size(46.dp),
-                                contentPadding = PaddingValues(0.dp)
+                            Row(
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("•••", color = ConvxColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                LiquidGlassButton(
+                                    onClick = { onUpdateSettings(settings.copy(hideValues = !settings.hideValues)) },
+                                    backdrop = contentBackdrop,
+                                    modifier = Modifier.size(46.dp),
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    GlassEyeIcon(
+                                        hidden = settings.hideValues,
+                                        color = ConvxColors.TextPrimary,
+                                        size = 20.dp
+                                    )
+                                }
+                                LiquidGlassButton(
+                                    onClick = { currentScreen = AppScreen.OPTIONS },
+                                    backdrop = contentBackdrop,
+                                    modifier = Modifier.size(46.dp),
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Text("•••", color = ConvxColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
 
                             AnimatedVisibility(
@@ -1130,7 +1146,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.3.3 · Dados salvos localmente",
+                            "Finanças Az · v1.3.4 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
@@ -1561,58 +1577,114 @@ private fun RefreshingShimmerContent() {
 }
 
 @Composable
-private fun FullScreenPage(
+internal fun FullScreenPage(
     title: String,
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val pageBackdrop = rememberLayerBackdrop()
     val scrollState = rememberScrollState()
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Cabeçalho fixo abaixo da status bar (nunca corta ao rolar)
-        Column(
+    val isDark = ConvxColors.IsDark
+    val accentColor = ConvxColors.Accent
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Conteúdo full-bleed edge-to-edge (passa por trás da status bar e do botão flutuante)
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
+                .fillMaxSize()
+                .layerBackdrop(pageBackdrop)
         ) {
-            Row(
+            AmbientGlassBackground(
+                isDark = isDark,
+                accentColor = accentColor,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 16.dp)
+                    .imePadding(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                LiquidGlassButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(44.dp),
-                    contentPadding = PaddingValues(0.dp)
+                Spacer(Modifier.height(topInset + 14.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .padding(start = 58.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    GlassChevronIcon(pointsRight = false, color = ConvxColors.TextPrimary, size = 19.dp)
+                    Text(
+                        text = title,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ConvxColors.TextPrimary
+                    )
                 }
-                Text(
-                    text = title,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ConvxColors.TextPrimary
-                )
-            }
-            if (scrollState.value > 6) {
-                HorizontalDivider(color = ConvxColors.GlassBorderSubtle)
+                content()
+                Spacer(Modifier.height(bottomInset + 32.dp))
             }
         }
 
-        Column(
+        // Botão voltar Liquid Glass flutuante (mesmo estilo do ••• no Dashboard)
+        LiquidGlassButton(
+            onClick = onBack,
+            backdrop = pageBackdrop,
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp)
-                .navigationBarsPadding()
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(start = 16.dp, top = 14.dp)
+                .size(46.dp),
+            contentPadding = PaddingValues(0.dp)
         ) {
-            Spacer(Modifier.height(2.dp))
-            content()
-            Spacer(Modifier.height(32.dp))
+            GlassChevronIcon(pointsRight = false, color = ConvxColors.TextPrimary, size = 19.dp)
+        }
+    }
+}
+
+@Composable
+private fun GlassEyeIcon(
+    hidden: Boolean,
+    color: Color,
+    size: Dp = 20.dp
+) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = Stroke(width = w * 0.095f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+
+        val eyePath = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.08f, h * 0.50f)
+            quadraticTo(w * 0.50f, h * 0.12f, w * 0.92f, h * 0.50f)
+            quadraticTo(w * 0.50f, h * 0.88f, w * 0.08f, h * 0.50f)
+            close()
+        }
+        drawPath(eyePath, color = color, style = stroke)
+
+        if (!hidden) {
+            drawCircle(
+                color = color,
+                radius = w * 0.145f,
+                center = Offset(w * 0.50f, h * 0.50f)
+            )
+        } else {
+            drawCircle(
+                color = color.copy(alpha = 0.45f),
+                radius = w * 0.13f,
+                center = Offset(w * 0.50f, h * 0.50f),
+                style = stroke
+            )
+            drawLine(
+                color = color,
+                start = Offset(w * 0.18f, h * 0.82f),
+                end = Offset(w * 0.82f, h * 0.18f),
+                strokeWidth = w * 0.105f,
+                cap = StrokeCap.Round
+            )
         }
     }
 }

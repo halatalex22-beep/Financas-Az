@@ -429,41 +429,11 @@ private fun AuthScaffold(
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val scrollState = rememberScrollState()
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Cabeçalho fixo abaixo da status bar (nunca corta)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            LiquidGlassButton(
-                onClick = onBack,
-                modifier = Modifier.size(44.dp),
-                contentPadding = PaddingValues(0.dp)
-            ) {
-                GlassChevronIcon(pointsRight = false, color = ConvxColors.TextPrimary, size = 19.dp)
-            }
-            Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = ConvxColors.TextPrimary)
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            content()
-            Spacer(Modifier.height(28.dp))
-        }
-    }
+    FullScreenPage(
+        title = title,
+        onBack = onBack,
+        content = content
+    )
 }
 
 @Composable
