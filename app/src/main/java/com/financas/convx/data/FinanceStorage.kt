@@ -374,16 +374,79 @@ class FinanceStorage(context: Context) {
         prefs.edit().putString("pending_captures_json", arr.toString()).apply()
     }
 
-    fun addPendingCapture(capture: CapturedTransaction) {
+    fun isDuplicateRecentCapture(capture: CapturedTransaction, windowMs: Long = 300_000L): Boolean {
+        val now = capture.timestamp
+        val normTitle = capture.title.trim().lowercase()
+        val raw = prefs.getString("recent_captures_log_json", null)
+        if (!raw.isNullOrBlank()) {
+            val hit = runCatching {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).any { i ->
+                    val o = arr.getJSONObject(i)
+                    val ts = o.optLong("ts", 0L)
+                    if (kotlin.math.abs(now - ts) > windowMs) return@any false
+                    val sameRaw = o.optString("raw", "") == capture.rawText && capture.rawText.isNotBlank()
+                    val sameAmount = kotlin.math.abs(o.optDouble("amt", -1.0) - capture.amount) < 0.01
+                    val sameType = o.optString("type", "") == capture.type.name
+                    val sameWallet = o.optString("wallet", "") == capture.wallet.name
+                    val prevTitle = o.optString("title", "")
+                    val similarTitle = normTitle == prevTitle ||
+                        (normTitle.length >= 4 && prevTitle.contains(normTitle)) ||
+                        (prevTitle.length >= 4 && normTitle.contains(prevTitle))
+                    sameRaw || (sameAmount && sameType && (sameWallet || similarTitle))
+                }
+            }.getOrDefault(false)
+            if (hit) return true
+        }
+        return false
+    }
+
+    fun recordRecentCapture(capture: CapturedTransaction) {
+        val now = capture.timestamp
+        val arr = runCatching {
+            JSONArray(prefs.getString("recent_captures_log_json", "[]") ?: "[]")
+        }.getOrDefault(JSONArray())
+        val kept = JSONArray()
+        // Mantém entradas das últimas 24h (máx. 40)
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (now - o.optLong("ts", 0L) <= 86_400_000L && kept.length() < 39) {
+                kept.put(o)
+            }
+        }
+        kept.put(JSONObject().apply {
+            put("ts", capture.timestamp)
+            put("amt", capture.amount)
+            put("type", capture.type.name)
+            put("wallet", capture.wallet.name)
+            put("title", capture.title.trim().lowercase())
+            put("raw", capture.rawText)
+        })
+        prefs.edit().putString("recent_captures_log_json", kept.toString()).apply()
+    }
+
+    fun addPendingCapture(capture: CapturedTransaction, bypassDedup: Boolean = false): Boolean {
         val current = loadPendingCaptures().toMutableList()
-        // Deduplica mesma notificação em janela curta (2 min)
-        val duplicate = current.any {
-            it.rawText == capture.rawText &&
-                kotlin.math.abs(it.timestamp - capture.timestamp) < 120_000L
+        if (!bypassDedup) {
+            val normTitle = capture.title.trim().lowercase()
+            val dupInQueue = current.any { existing ->
+                val withinWindow = kotlin.math.abs(existing.timestamp - capture.timestamp) <= 300_000L
+                if (!withinWindow) return@any false
+                val sameRaw = existing.rawText == capture.rawText && capture.rawText.isNotBlank()
+                val sameAmount = kotlin.math.abs(existing.amount - capture.amount) < 0.01
+                val sameType = existing.type == capture.type
+                val sameWallet = existing.wallet == capture.wallet
+                val existingNorm = existing.title.trim().lowercase()
+                val similarTitle = normTitle == existingNorm ||
+                    (normTitle.length >= 4 && existingNorm.contains(normTitle)) ||
+                    (existingNorm.length >= 4 && normTitle.contains(existingNorm))
+                sameRaw || (sameAmount && sameType && (sameWallet || similarTitle))
+            }
+            if (dupInQueue || isDuplicateRecentCapture(capture)) return false
+            recordRecentCapture(capture)
         }
-        if (!duplicate) {
-            current.add(0, capture)
-            savePendingCaptures(current)
-        }
+        current.add(0, capture)
+        savePendingCaptures(current)
+        return true
     }
 }

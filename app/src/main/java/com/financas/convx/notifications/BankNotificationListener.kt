@@ -180,6 +180,9 @@ class BankNotificationListener : NotificationListenerService() {
         val storage = FinanceStorage(applicationContext)
         val settings = storage.loadSettings()
 
+        // Blindagem contra notificações duplicadas do mesmo banco/compra em até 5 minutos
+        if (storage.isDuplicateRecentCapture(capture)) return
+
         if (settings.autoSaveBankCaptures) {
             val cal = Calendar.getInstance()
             val monthKey = "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH)}"
@@ -198,6 +201,7 @@ class BankNotificationListener : NotificationListenerService() {
                 )
             )
             storage.saveEntries(existing)
+            storage.recordRecentCapture(capture)
         } else {
             storage.addPendingCapture(capture)
         }

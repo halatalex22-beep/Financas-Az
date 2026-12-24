@@ -1909,7 +1909,7 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.5.0 · Dados salvos localmente",
+                            "Finanças Az · v1.5.1 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
@@ -1941,7 +1941,7 @@ fun FinancasApp(
                         },
                         onSimulateCapture = {
                             val sample = BankNotificationParser.createSampleCapture()
-                            storage.addPendingCapture(sample)
+                            storage.addPendingCapture(sample, bypassDedup = true)
                             refreshPendingCaptures()
                             showToast("Notificação de teste capturada (${sample.sourceBank})")
                         },
