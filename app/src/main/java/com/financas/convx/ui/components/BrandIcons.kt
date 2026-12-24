@@ -69,6 +69,7 @@ enum class BrandKind(val accent: Color, val bg: Color) {
     GOOGLE(Color(0xFF4285F4), Color(0xFF4285F4)),
 
     // Categorias genéricas
+    EDUCATION(Color(0xFF7C3AED), Color(0xFF6D28D9)),
     FUEL(Color(0xFF38BDF8), Color(0xFF0284C7)),
     ENERGY(Color(0xFFFACC15), Color(0xFFEAB308)),
     WATER(Color(0xFF38BDF8), Color(0xFF0EA5E9)),
@@ -130,6 +131,10 @@ fun detectBrand(title: String, fallbackCategory: Category? = null): BrandKind {
         "google" in t -> BrandKind.GOOGLE
 
         // Categorias
+        "faculdade" in t || "mensalidade" in t || "universidade" in t || "curso" in t || "escola" in t ||
+            "colegio" in t || "graduacao" in t || "pos " in t || "estudo" in t || "unip" in t ||
+            "estacio" in t || "anhanguera" in t || "puc" in t || "fiap" in t || "alura" in t ||
+            "udemy" in t || "rocketseat" in t || "ingles" in t -> BrandKind.EDUCATION
         "gasolina" in t || "combustivel" in t || "posto" in t || "etanol" in t || "shell" in t || "ipiranga" in t -> BrandKind.FUEL
         "energia" in t || "luz" in t || "enel" in t || "cemig" in t || "cpfl" in t -> BrandKind.ENERGY
         "agua" in t || "sabesp" in t || "sanepar" in t -> BrandKind.WATER
@@ -144,6 +149,7 @@ fun detectBrand(title: String, fallbackCategory: Category? = null): BrandKind {
             Category.TRANSPORTE -> BrandKind.FUEL
             Category.SAUDE -> BrandKind.GYM
             Category.ASSINATURAS -> BrandKind.INTERNET
+            Category.FACULDADE -> BrandKind.EDUCATION
             else -> BrandKind.GENERIC
         }
     }
@@ -211,6 +217,7 @@ fun ServiceIconBadge(
             BrandKind.GOOGLE -> BrandMonogram("G", brand.accent, size)
 
             // Categorias
+            BrandKind.EDUCATION -> EducationVector(modifier = Modifier.size(iconSize * 0.96f))
             BrandKind.FUEL -> FuelVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.90f))
             BrandKind.ENERGY -> BoltVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.90f))
             BrandKind.WATER -> DropVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.88f))
@@ -775,6 +782,45 @@ private fun XboxVector(color: Color, modifier: Modifier) {
         drawCircle(color, radius = w * 0.42f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(w * 0.08f))
         drawLine(color, Offset(w * 0.28f, h * 0.28f), Offset(w * 0.72f, h * 0.72f), strokeWidth = s.width, cap = StrokeCap.Round)
         drawLine(color, Offset(w * 0.72f, h * 0.28f), Offset(w * 0.28f, h * 0.72f), strokeWidth = s.width, cap = StrokeCap.Round)
+    }
+}
+
+/** Faculdade / Mensalidade / Estudos: capelo preenchido em gradiente roxo-índigo com pingente dourado */
+@Composable
+private fun EducationVector(modifier: Modifier) {
+    Canvas(modifier) {
+        val w = size.width; val h = size.height
+        val capBrush = Brush.linearGradient(
+            colors = listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)),
+            start = Offset(w * 0.10f, h * 0.16f),
+            end = Offset(w * 0.90f, h * 0.65f)
+        )
+        // Base inferior do capelo
+        val base = Path().apply {
+            moveTo(w * 0.24f, h * 0.48f)
+            lineTo(w * 0.24f, h * 0.68f)
+            quadraticTo(w * 0.50f, h * 0.84f, w * 0.76f, h * 0.68f)
+            lineTo(w * 0.76f, h * 0.48f)
+            close()
+        }
+        drawPath(base, color = Color(0xFF5B21B6))
+        // Aba superior em losango (gradiente vibrante)
+        val top = Path().apply {
+            moveTo(w * 0.50f, h * 0.16f)
+            lineTo(w * 0.94f, h * 0.40f)
+            lineTo(w * 0.50f, h * 0.62f)
+            lineTo(w * 0.06f, h * 0.40f)
+            close()
+        }
+        drawPath(top, brush = capBrush)
+        // Pingente / cordão dourado na direita
+        val tasselStroke = Stroke(width = w * 0.075f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawPath(Path().apply {
+            moveTo(w * 0.50f, h * 0.39f)
+            lineTo(w * 0.84f, h * 0.45f)
+            lineTo(w * 0.84f, h * 0.72f)
+        }, color = Color(0xFFFBBF24), style = tasselStroke)
+        drawCircle(Color(0xFFF59E0B), radius = w * 0.065f, center = Offset(w * 0.84f, h * 0.76f))
     }
 }
 

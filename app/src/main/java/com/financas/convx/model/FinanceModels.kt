@@ -22,6 +22,7 @@ enum class Category(val label: String, val color: Color) {
     MORADIA("Moradia", ConvxColors.AccentBlue),
     ALIMENTACAO("Alimentação", ConvxColors.AccentAmber),
     ASSINATURAS("Assinaturas", ConvxColors.AccentIndigo),
+    FACULDADE("Faculdade", Color(0xFF7C3AED)),
     SAUDE("Saúde", Color(0xFF2DD4BF)),
     TRANSPORTE("Transporte", Color(0xFF38BDF8)),
     LAZER("Lazer", Color(0xFFF472B6)),
