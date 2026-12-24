@@ -82,6 +82,18 @@ data class InvestmentItem(
     val color: Color
 )
 
+data class CapturedTransaction(
+    val id: String,
+    val title: String,
+    val amount: Double,
+    val type: EntryType,
+    val category: Category,
+    val wallet: WalletAccount,
+    val sourceBank: String,
+    val rawText: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
 fun formatBRL(value: Double, showSign: Boolean = false): String {
     val nf = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
     val formatted = nf.format(kotlin.math.abs(value))

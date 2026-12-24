@@ -21,7 +21,8 @@ data class UserSettings(
     val isLoggedIn: Boolean = false,
     val biometricLock: Boolean = false,
     val dueRemindersEnabled: Boolean = true,
-    val autoRepeatFixed: Boolean = true
+    val autoRepeatFixed: Boolean = true,
+    val autoSaveBankCaptures: Boolean = false
 )
 
 class FinanceStorage(context: Context) {
@@ -43,7 +44,8 @@ class FinanceStorage(context: Context) {
             isLoggedIn = prefs.getBoolean("is_logged_in", false),
             biometricLock = prefs.getBoolean("biometric_lock", false),
             dueRemindersEnabled = prefs.getBoolean("due_reminders", true),
-            autoRepeatFixed = prefs.getBoolean("auto_repeat_fixed", true)
+            autoRepeatFixed = prefs.getBoolean("auto_repeat_fixed", true),
+            autoSaveBankCaptures = prefs.getBoolean("auto_save_bank_captures", false)
         )
     }
 
@@ -62,6 +64,7 @@ class FinanceStorage(context: Context) {
             .putBoolean("biometric_lock", s.biometricLock)
             .putBoolean("due_reminders", s.dueRemindersEnabled)
             .putBoolean("auto_repeat_fixed", s.autoRepeatFixed)
+            .putBoolean("auto_save_bank_captures", s.autoSaveBankCaptures)
             .apply()
     }
 
@@ -325,6 +328,62 @@ class FinanceStorage(context: Context) {
             appendLine(
                 "\"$monthLabel\",Diario,\"$safeTitle\",${d.category.label},${d.wallet.label},Despesa,${"%.2f".format(java.util.Locale.US, d.amount)},Nao,Nao,Dia ${d.day}"
             )
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Fila de Capturas Automáticas de Notificações Bancárias
+    // -------------------------------------------------------------------------
+
+    fun loadPendingCaptures(): List<CapturedTransaction> {
+        val raw = prefs.getString("pending_captures_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                CapturedTransaction(
+                    id = o.getString("id"),
+                    title = o.getString("title"),
+                    amount = o.optDouble("amount", 0.0),
+                    type = EntryType.entries.firstOrNull { it.name == o.optString("type") } ?: EntryType.EXPENSE,
+                    category = Category.entries.firstOrNull { it.name == o.optString("category") } ?: Category.OUTROS,
+                    wallet = WalletAccount.entries.firstOrNull { it.name == o.optString("wallet") } ?: WalletAccount.PIX,
+                    sourceBank = o.optString("sourceBank", "Banco"),
+                    rawText = o.optString("rawText", ""),
+                    timestamp = o.optLong("timestamp", System.currentTimeMillis())
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun savePendingCaptures(list: List<CapturedTransaction>) {
+        val arr = JSONArray()
+        list.take(50).forEach { c ->
+            arr.put(JSONObject().apply {
+                put("id", c.id)
+                put("title", c.title)
+                put("amount", c.amount)
+                put("type", c.type.name)
+                put("category", c.category.name)
+                put("wallet", c.wallet.name)
+                put("sourceBank", c.sourceBank)
+                put("rawText", c.rawText)
+                put("timestamp", c.timestamp)
+            })
+        }
+        prefs.edit().putString("pending_captures_json", arr.toString()).apply()
+    }
+
+    fun addPendingCapture(capture: CapturedTransaction) {
+        val current = loadPendingCaptures().toMutableList()
+        // Deduplica mesma notificação em janela curta (2 min)
+        val duplicate = current.any {
+            it.rawText == capture.rawText &&
+                kotlin.math.abs(it.timestamp - capture.timestamp) < 120_000L
+        }
+        if (!duplicate) {
+            current.add(0, capture)
+            savePendingCaptures(current)
         }
     }
 }

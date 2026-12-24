@@ -66,8 +66,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.financas.convx.data.FinanceStorage
+import com.financas.convx.data.StatementImporter
 import com.financas.convx.data.UserSettings
 import com.financas.convx.model.*
+import com.financas.convx.notifications.BankNotificationParser
 import com.financas.convx.notifications.DueReminderManager
 import com.financas.convx.ui.components.CategoryDonutChart
 import com.financas.convx.ui.components.DonutSlice
@@ -120,6 +122,7 @@ private enum class AppScreen {
     HOME,
     ACCOUNT,
     OPTIONS,
+    BANK_SYNC,
     ENTRY_FORM,
     DAILY_FORM,
     INSTALLMENT_FORM,
@@ -291,10 +294,78 @@ fun FinancasApp(
         }
     }
 
+    val pendingCaptures = remember { mutableStateListOf<CapturedTransaction>().apply { addAll(storage.loadPendingCaptures()) } }
+    var selectedImportWallet by remember { mutableStateOf(WalletAccount.NUBANK) }
+
+    fun refreshPendingCaptures() {
+        pendingCaptures.clear()
+        pendingCaptures.addAll(storage.loadPendingCaptures())
+        // Recarrega entries caso o listener tenha salvo automaticamente em segundo plano
+        val latest = storage.loadEntries()
+        if (latest.size != entries.size) {
+            entries.clear()
+            entries.addAll(latest)
+        }
+    }
+
+    fun approveCapture(cap: CapturedTransaction) {
+        entries.add(
+            BudgetEntry(
+                id = UUID.randomUUID().toString(),
+                title = cap.title,
+                category = cap.category,
+                type = cap.type,
+                amount = cap.amount,
+                isFixed = false,
+                isPending = false,
+                monthKey = currentKey,
+                wallet = cap.wallet
+            )
+        )
+        persistEntries()
+        pendingCaptures.removeAll { it.id == cap.id }
+        storage.savePendingCaptures(pendingCaptures.toList())
+    }
+
+    val importStatementLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                val imported = StatementImporter.parseStatement(
+                    rawContent = raw,
+                    wallet = selectedImportWallet,
+                    fallbackYear = currentYear,
+                    fallbackMonth = currentMonth
+                )
+                if (imported.isEmpty()) {
+                    showToast("Nenhuma transação encontrada no arquivo.")
+                } else {
+                    val existingSigs = entries.map {
+                        "${it.monthKey}|${it.title.trim().lowercase()}|${"%.2f".format(it.amount)}|${it.type.name}"
+                    }.toMutableSet()
+                    var added = 0
+                    imported.forEach { item ->
+                        val sig = "${item.monthKey}|${item.title.trim().lowercase()}|${"%.2f".format(item.amount)}|${item.type.name}"
+                        if (sig !in existingSigs) {
+                            entries.add(item)
+                            existingSigs.add(sig)
+                            added++
+                        }
+                    }
+                    if (added > 0) persistEntries()
+                    showToast("$added transação(ões) importada(s) do extrato ✓")
+                }
+            }.onFailure { showToast("Erro ao ler o extrato bancário.") }
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (settings.dueRemindersEnabled) {
             DueReminderManager.checkAndNotify(context, notifyEvenIfEmpty = false)
         }
+        refreshPendingCaptures()
     }
 
     var editingEntry by remember { mutableStateOf<BudgetEntry?>(null) }
@@ -456,6 +527,7 @@ fun FinancasApp(
                                 state = pullState,
                                 onRefresh = {
                                     scope.launch {
+                                        refreshPendingCaptures()
                                         isRefreshing = true
                                         justRefreshed = false
                                         delay(850)
@@ -589,6 +661,44 @@ fun FinancasApp(
                                                                 spentAmount = totalExpense,
                                                                 maskMoney = ::maskMoney
                                                             )
+
+                                                            if (pendingCaptures.isNotEmpty()) {
+                                                                LiquidGlassSurface(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .clickable { currentScreen = AppScreen.BANK_SYNC },
+                                                                    shape = RoundedCornerShape(22.dp),
+                                                                    tintColor = ConvxColors.Accent.copy(alpha = if (settings.isDark) 0.18f else 0.12f),
+                                                                    borderColor = ConvxColors.Accent.copy(alpha = 0.40f),
+                                                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+                                                                ) {
+                                                                    Row(
+                                                                        modifier = Modifier.fillMaxWidth(),
+                                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
+                                                                        Column(Modifier.weight(1f)) {
+                                                                            Text(
+                                                                                "${pendingCaptures.size} captura(s) bancária(s)",
+                                                                                fontSize = 14.sp,
+                                                                                fontWeight = FontWeight.Bold,
+                                                                                color = ConvxColors.TextPrimary
+                                                                            )
+                                                                            Text(
+                                                                                "Toque para revisar e aprovar em 1 toque",
+                                                                                fontSize = 12.sp,
+                                                                                color = ConvxColors.TextSecondary
+                                                                            )
+                                                                        }
+                                                                        Text(
+                                                                            "Revisar →",
+                                                                            fontSize = 13.sp,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                            color = ConvxColors.Accent
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
 
                                                             LiquidGlassSurface(
                                                                 modifier = Modifier.fillMaxWidth(),
@@ -1448,6 +1558,13 @@ fun FinancasApp(
                                 }
                             }
                             LiquidGlassButton(
+                                onClick = { currentScreen = AppScreen.BANK_SYNC },
+                                isActive = true,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Automação Bancária (Notificações & OFX)", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                            }
+                            LiquidGlassButton(
                                 onClick = { currentScreen = AppScreen.OPTIONS },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -1695,6 +1812,14 @@ fun FinancasApp(
                         SectionLabel("DADOS E BACKUP")
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             LiquidGlassButton(
+                                onClick = { currentScreen = AppScreen.BANK_SYNC },
+                                isActive = true,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Automação Bancária (Notificações & OFX)", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                            }
+
+                            LiquidGlassButton(
                                 onClick = {
                                     exportJsonLauncher.launch("financas_az_backup.json")
                                 },
@@ -1784,13 +1909,48 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.4.0 · Dados salvos localmente",
+                            "Finanças Az · v1.5.0 · Dados salvos localmente",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                         )
                     }
+                }
+
+                // FULL-SCREEN: Automação Bancária (Notificações + Extrato OFX/CSV)
+                AppScreen.BANK_SYNC -> {
+                    BankSyncScreen(
+                        settings = settings,
+                        pendingCaptures = pendingCaptures.toList(),
+                        selectedImportWallet = selectedImportWallet,
+                        onSelectImportWallet = { selectedImportWallet = it },
+                        onUpdateSettings = onUpdateSettings,
+                        onApproveCapture = { cap ->
+                            approveCapture(cap)
+                            showToast("\"${cap.title}\" lançado no mês ✓")
+                        },
+                        onApproveAll = {
+                            val total = pendingCaptures.size
+                            pendingCaptures.toList().forEach { approveCapture(it) }
+                            showToast("$total lançamento(s) aprovado(s) ✓")
+                        },
+                        onDismissCapture = { cap ->
+                            pendingCaptures.removeAll { it.id == cap.id }
+                            storage.savePendingCaptures(pendingCaptures.toList())
+                        },
+                        onSimulateCapture = {
+                            val sample = BankNotificationParser.createSampleCapture()
+                            storage.addPendingCapture(sample)
+                            refreshPendingCaptures()
+                            showToast("Notificação de teste capturada (${sample.sourceBank})")
+                        },
+                        onImportStatementClick = {
+                            importStatementLauncher.launch(arrayOf("*/*"))
+                        },
+                        onRefreshCaptures = { refreshPendingCaptures() },
+                        onBack = { currentScreen = AppScreen.HOME }
+                    )
                 }
 
                 // FULL-SCREEN: Novo / Editar Lançamento
