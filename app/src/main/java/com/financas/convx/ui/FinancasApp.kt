@@ -100,12 +100,12 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.UUID
 
-private val MONTH_NAMES = listOf(
+internal val MONTH_NAMES = listOf(
     "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
     "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
 )
 
-private val MONTH_SHORT = listOf(
+internal val MONTH_SHORT = listOf(
     "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
     "Jul", "Ago", "Set", "Out", "Nov", "Dez"
 )
@@ -125,6 +125,10 @@ private enum class AppScreen {
     ACCOUNT,
     OPTIONS,
     BANK_SYNC,
+    CARDS,
+    SPLITS,
+    INSIGHTS,
+    SHARED_GOALS,
     ENTRY_FORM,
     DAILY_FORM,
     INSTALLMENT_FORM,
@@ -145,7 +149,10 @@ fun FinancasApp(
     val now = remember { Calendar.getInstance() }
     val scope = rememberCoroutineScope()
 
-    var isUnlocked by remember { mutableStateOf(!settings.biometricLock || !settings.isLoggedIn) }
+    val hasFirebaseSession = remember { com.financas.convx.data.FirebaseSyncManager.currentUser != null }
+    val effectiveLoggedIn = settings.isLoggedIn || hasFirebaseSession
+
+    var isUnlocked by remember { mutableStateOf(!settings.biometricLock || !effectiveLoggedIn) }
     var bioError by remember { mutableStateOf<String?>(null) }
 
     var isRefreshing by remember { mutableStateOf(false) }
@@ -153,7 +160,7 @@ fun FinancasApp(
     var currentScreen by remember {
         mutableStateOf(
             when {
-                !settings.isLoggedIn -> AppScreen.WELCOME
+                !effectiveLoggedIn -> AppScreen.WELCOME
                 initialAction == FinancasWidgetProvider.ACTION_NEW_ENTRY -> AppScreen.ENTRY_FORM
                 initialAction == FinancasWidgetProvider.ACTION_NEW_DAILY -> AppScreen.DAILY_FORM
                 else -> AppScreen.HOME
@@ -193,6 +200,8 @@ fun FinancasApp(
     val installments = remember { mutableStateListOf<InstallmentItem>().apply { addAll(storage.loadInstallments()) } }
     val investments = remember { mutableStateListOf<InvestmentItem>().apply { addAll(storage.loadInvestments()) } }
     val goals = remember { mutableStateListOf<SavingsGoal>().apply { addAll(storage.loadGoals()) } }
+    val cards = remember { mutableStateListOf<CreditCard>().apply { addAll(storage.loadCards()) } }
+    val splits = remember { mutableStateListOf<SplitDebt>().apply { addAll(storage.loadSplits()) } }
     val categoryLimits = remember { mutableStateMapOf<Category, Double>().apply { putAll(storage.loadCategoryLimits()) } }
 
     fun persistEntries() = storage.saveEntries(entries.toList())
@@ -200,6 +209,8 @@ fun FinancasApp(
     fun persistInstallments() = storage.saveInstallments(installments.toList())
     fun persistInvestments() = storage.saveInvestments(investments.toList())
     fun persistGoals() = storage.saveGoals(goals.toList())
+    fun persistCards() = storage.saveCards(cards.toList())
+    fun persistSplits() = storage.saveSplits(splits.toList())
     fun persistCategoryLimits() = storage.saveCategoryLimits(categoryLimits.toMap())
 
     fun importFixedFromPreviousMonth(targetYear: Int, targetMonth: Int): Int {
@@ -262,6 +273,10 @@ fun FinancasApp(
                     daily.clear(); daily.addAll(storage.loadDaily())
                     installments.clear(); installments.addAll(storage.loadInstallments())
                     investments.clear(); investments.addAll(storage.loadInvestments())
+                    goals.clear(); goals.addAll(storage.loadGoals())
+                    cards.clear(); cards.addAll(storage.loadCards())
+                    splits.clear(); splits.addAll(storage.loadSplits())
+                    categoryLimits.clear(); categoryLimits.putAll(storage.loadCategoryLimits())
                     onUpdateSettings(storage.loadSettings().copy(isLoggedIn = true))
                     showToast("Backup restaurado com sucesso ✓")
                 } else {
@@ -413,13 +428,55 @@ fun FinancasApp(
     var isCloudBusy by remember { mutableStateOf(false) }
     var lastCloudSyncMs by remember { mutableStateOf(storage.getLastCloudSyncMillis()) }
 
+    val sharedGoals = remember { mutableStateListOf<SharedGoal>() }
+    var isSharedGoalsBusy by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<com.financas.convx.data.AppReleaseInfo?>(null) }
+    var updateProgressText by remember { mutableStateOf<String?>(null) }
+    var dismissedPriceAlerts by remember { mutableStateOf(storage.getDismissedPriceAlerts()) }
+
+    val installedVersionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.8.0"
+        }.getOrDefault("1.8.0")
+    }
+
     fun reloadAllFromStorage() {
         entries.clear(); entries.addAll(storage.loadEntries())
         daily.clear(); daily.addAll(storage.loadDaily())
         installments.clear(); installments.addAll(storage.loadInstallments())
         investments.clear(); investments.addAll(storage.loadInvestments())
         goals.clear(); goals.addAll(storage.loadGoals())
+        cards.clear(); cards.addAll(storage.loadCards())
+        splits.clear(); splits.addAll(storage.loadSplits())
         categoryLimits.clear(); categoryLimits.putAll(storage.loadCategoryLimits())
+    }
+
+    fun refreshSharedGoals() {
+        if (firebaseUser == null) return
+        scope.launch {
+            isSharedGoalsBusy = true
+            com.financas.convx.data.FirebaseSyncManager.listMySharedGoals().onSuccess { list ->
+                sharedGoals.clear()
+                sharedGoals.addAll(list)
+            }.onFailure {
+                showToast("Não foi possível carregar metas compartilhadas.")
+            }
+            isSharedGoalsBusy = false
+        }
+    }
+
+    fun startAppUpdateInstall(release: com.financas.convx.data.AppReleaseInfo) {
+        if (updateProgressText != null) return
+        scope.launch {
+            updateProgressText = "Iniciando download..."
+            val res = com.financas.convx.data.UpdateManager.downloadAndInstall(context, release) { msg ->
+                updateProgressText = msg
+            }
+            res.onFailure { err ->
+                showToast("Erro ao atualizar: ${err.message ?: "tente novamente"}")
+            }
+            updateProgressText = null
+        }
     }
 
     fun startGoogleSignIn(navigateHomeOnSuccess: Boolean) {
@@ -451,7 +508,7 @@ fun FinancasApp(
                     }
                 }
 
-                // Sincroniza perfil e puxa backup da nuvem (ou envia dados locais na primeira vez)
+                // Sincroniza perfil e faz merge inteligente com a nuvem
                 com.financas.convx.data.FirebaseSyncManager.syncProfile(user, updated)
                 val pullRes = com.financas.convx.data.FirebaseSyncManager.pullBackupIfExists(storage, pushIfMissing = true)
                 pullRes.onSuccess { restored ->
@@ -464,7 +521,7 @@ fun FinancasApp(
                                 isLoggedIn = true
                             )
                         )
-                        showToast("Conectado ao Google e dados restaurados da nuvem ✓")
+                        showToast("Conectado ao Google e dados sincronizados ✓")
                     } else {
                         showToast("Conectado ao Google · Backup salvo na nuvem ✓")
                     }
@@ -485,6 +542,19 @@ fun FinancasApp(
         }
     }
 
+    // Listener em tempo real do Firestore para receber alterações de outros dispositivos
+    DisposableEffect(firebaseUser?.uid) {
+        val reg = if (firebaseUser != null) {
+            com.financas.convx.data.FirebaseSyncManager.listenForRemoteChanges(storage) {
+                scope.launch {
+                    reloadAllFromStorage()
+                    lastCloudSyncMs = storage.getLastCloudSyncMillis()
+                }
+            }
+        } else null
+        onDispose { reg?.remove() }
+    }
+
     // Auto-sync silencioso para Firestore (debounce 2.5s) quando conectado ao Google
     LaunchedEffect(
         firebaseUser?.uid,
@@ -493,6 +563,8 @@ fun FinancasApp(
         installments.size,
         investments.size,
         goals.size,
+        cards.size,
+        splits.size,
         categoryLimits.size,
         settings
     ) {
@@ -505,10 +577,22 @@ fun FinancasApp(
     }
 
     LaunchedEffect(Unit) {
+        if (firebaseUser != null && !settings.isLoggedIn) {
+            onUpdateSettings(settings.copy(isLoggedIn = true))
+        }
         if (settings.dueRemindersEnabled) {
             DueReminderManager.checkAndNotify(context, notifyEvenIfEmpty = false)
         }
         refreshPendingCaptures()
+
+        // Verificação automática de atualização in-app (1x por dia)
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - storage.getLastUpdateCheck() >= 24L * 60L * 60L * 1000L) {
+            storage.setLastUpdateCheck(nowMs)
+            com.financas.convx.data.UpdateManager.checkForUpdate(installedVersionName).onSuccess { info ->
+                if (info != null) availableUpdate = info
+            }
+        }
     }
 
     var editingEntry by remember { mutableStateOf<BudgetEntry?>(null) }
@@ -765,6 +849,128 @@ fun FinancasApp(
                                                 contentPadding = PaddingValues(0.dp)
                                             ) {
                                                 GlassChevronIcon(pointsRight = true, color = ConvxColors.TextPrimary, size = 19.dp)
+                                            }
+                                        }
+                                    }
+
+                                    // Banner de atualização in-app disponível (GitHub Releases)
+                                    val pendingUpdate = availableUpdate
+                                    if (pendingUpdate != null) {
+                                        item {
+                                            LiquidGlassSurface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(20.dp),
+                                                tintColor = ConvxColors.Accent.copy(alpha = 0.14f),
+                                                borderColor = ConvxColors.Accent.copy(alpha = 0.45f),
+                                                contentPadding = PaddingValues(14.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            "Atualização v${pendingUpdate.versionName} disponível",
+                                                            fontSize = 13.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = ConvxColors.TextPrimary
+                                                        )
+                                                        Text(
+                                                            updateProgressText ?: "Toque para baixar e instalar",
+                                                            fontSize = 11.5.sp,
+                                                            color = ConvxColors.TextSecondary
+                                                        )
+                                                    }
+                                                    LiquidGlassButton(
+                                                        onClick = { startAppUpdateInstall(pendingUpdate) },
+                                                        isActive = true,
+                                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                                    ) {
+                                                        Text(
+                                                            if (updateProgressText != null) "Baixando..." else "Instalar",
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = ConvxColors.ActiveText
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Alerta de mudança de preço em assinaturas recorrentes
+                                    val activePriceAlert = detectSubscriptions(entries.toList(), daily.toList())
+                                        .firstOrNull { it.priceChanged && it.alertKey !in dismissedPriceAlerts }
+                                    if (activePriceAlert != null && activePriceAlert.previousAmount != null) {
+                                        item {
+                                            LiquidGlassSurface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(20.dp),
+                                                tintColor = ConvxColors.AccentAmber.copy(alpha = 0.12f),
+                                                borderColor = ConvxColors.AccentAmber.copy(alpha = 0.42f),
+                                                contentPadding = PaddingValues(14.dp)
+                                            ) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(
+                                                        "Reajuste detectado: ${activePriceAlert.title}",
+                                                        fontSize = 13.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = ConvxColors.AccentAmber
+                                                    )
+                                                    Text(
+                                                        "Foi de ${maskMoney(activePriceAlert.previousAmount)} para ${maskMoney(activePriceAlert.latestAmount)}.",
+                                                        fontSize = 12.sp,
+                                                        color = ConvxColors.TextSecondary
+                                                    )
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        LiquidGlassButton(
+                                                            onClick = { currentScreen = AppScreen.INSIGHTS },
+                                                            isActive = true,
+                                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                                        ) {
+                                                            Text("Ver assinaturas", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ConvxColors.ActiveText)
+                                                        }
+                                                        LiquidGlassButton(
+                                                            onClick = {
+                                                                storage.dismissPriceAlert(activePriceAlert.alertKey)
+                                                                dismissedPriceAlerts = storage.getDismissedPriceAlerts()
+                                                            },
+                                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                                        ) {
+                                                            Text("Dispensar", fontSize = 12.sp, color = ConvxColors.TextSecondary)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Atalhos rápidos para ferramentas avançadas
+                                    item {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf(
+                                                "Cartões" to AppScreen.CARDS,
+                                                "Dividir" to AppScreen.SPLITS,
+                                                "Anual" to AppScreen.INSIGHTS,
+                                                "Metas Cloud" to AppScreen.SHARED_GOALS
+                                            ).forEach { (label, target) ->
+                                                LiquidGlassButton(
+                                                    onClick = { currentScreen = target },
+                                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        fontSize = 12.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = ConvxColors.TextPrimary
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -2366,6 +2572,68 @@ fun FinancasApp(
                             }
                         }
 
+                        // 3.5 Ferramentas Avançadas
+                        SectionLabel("FERRAMENTAS")
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            LiquidGlassButton(
+                                onClick = { currentScreen = AppScreen.CARDS },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Cartões e Faturas (${cards.size})", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
+                            }
+                            LiquidGlassButton(
+                                onClick = { currentScreen = AppScreen.SPLITS },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Dividir Gastos (${splits.count { !it.settled }} pendentes)", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.TextPrimary)
+                            }
+                            LiquidGlassButton(
+                                onClick = { currentScreen = AppScreen.INSIGHTS },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Relatório Anual & Assinaturas", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.AccentIndigo)
+                            }
+                            LiquidGlassButton(
+                                onClick = { currentScreen = AppScreen.SHARED_GOALS },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Metas Compartilhadas (Firebase)", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.AccentEmerald)
+                            }
+                            LiquidGlassButton(
+                                onClick = {
+                                    val existing = availableUpdate
+                                    if (existing != null) {
+                                        startAppUpdateInstall(existing)
+                                    } else {
+                                        scope.launch {
+                                            showToast("Verificando atualizações...")
+                                            storage.setLastUpdateCheck(System.currentTimeMillis())
+                                            com.financas.convx.data.UpdateManager.checkForUpdate(installedVersionName)
+                                                .onSuccess { info ->
+                                                    if (info != null) {
+                                                        availableUpdate = info
+                                                        showToast("Nova versão v${info.versionName} encontrada! Toque novamente para instalar.")
+                                                    } else {
+                                                        showToast("Você já está na versão mais recente (v$installedVersionName) ✓")
+                                                    }
+                                                }
+                                                .onFailure {
+                                                    showToast("Não foi possível verificar atualizações agora.")
+                                                }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                val updLabel = when {
+                                    updateProgressText != null -> updateProgressText!!
+                                    availableUpdate != null -> "Instalar atualização v${availableUpdate!!.versionName}"
+                                    else -> "Verificar atualizações do app"
+                                }
+                                Text(updLabel, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = ConvxColors.Accent)
+                            }
+                        }
+
                         // 4. Dados & Backup
                         SectionLabel("DADOS E BACKUP")
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2461,6 +2729,8 @@ fun FinancasApp(
                                         installments.clear(); persistInstallments()
                                         investments.clear(); persistInvestments()
                                         goals.clear(); persistGoals()
+                                        cards.clear(); persistCards()
+                                        splits.clear(); persistSplits()
                                         categoryLimits.clear(); persistCategoryLimits()
                                         confirmClearAll = false
                                         currentScreen = AppScreen.HOME
@@ -2478,13 +2748,151 @@ fun FinancasApp(
                         }
 
                         Text(
-                            "Finanças Az · v1.7.0 · Firebase + Local",
+                            "Finanças Az · v1.8.0 · Firebase + Local",
                             fontSize = 12.sp,
                             color = ConvxColors.TextMuted,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                         )
                     }
+                }
+
+                // FULL-SCREEN: Cartões e Faturas
+                AppScreen.CARDS -> {
+                    CardsScreen(
+                        cards = cards.toList(),
+                        entries = entries.toList(),
+                        daily = daily.toList(),
+                        installments = installments.toList(),
+                        currentYear = currentYear,
+                        currentMonth = currentMonth,
+                        maskMoney = { maskMoney(it) },
+                        onSaveCard = { card ->
+                            val idx = cards.indexOfFirst { it.id == card.id }
+                            if (idx >= 0) cards[idx] = card else cards.add(card)
+                            persistCards()
+                            showToast("Cartão salvo ✓")
+                        },
+                        onDeleteCard = { card ->
+                            cards.removeAll { it.id == card.id }
+                            persistCards()
+                            showToast("Cartão removido")
+                        },
+                        onBack = { currentScreen = AppScreen.HOME }
+                    )
+                }
+
+                // FULL-SCREEN: Dividir Gastos
+                AppScreen.SPLITS -> {
+                    SplitsScreen(
+                        splits = splits.toList(),
+                        maskMoney = { maskMoney(it) },
+                        onAddSplit = { item ->
+                            splits.add(0, item)
+                            persistSplits()
+                            showToast("Acerto adicionado ✓")
+                        },
+                        onToggleSettled = { item ->
+                            val idx = splits.indexOfFirst { it.id == item.id }
+                            if (idx >= 0) {
+                                splits[idx] = item.copy(settled = !item.settled)
+                                persistSplits()
+                            }
+                        },
+                        onDeleteSplit = { item ->
+                            splits.removeAll { it.id == item.id }
+                            persistSplits()
+                        },
+                        onBack = { currentScreen = AppScreen.HOME }
+                    )
+                }
+
+                // FULL-SCREEN: Relatório Anual e Assinaturas
+                AppScreen.INSIGHTS -> {
+                    InsightsScreen(
+                        entries = entries.toList(),
+                        daily = daily.toList(),
+                        initialYear = currentYear,
+                        maskMoney = { maskMoney(it) },
+                        onBack = { currentScreen = AppScreen.HOME }
+                    )
+                }
+
+                // FULL-SCREEN: Metas Compartilhadas (Firebase)
+                AppScreen.SHARED_GOALS -> {
+                    SharedGoalsScreen(
+                        isSignedIn = firebaseUser != null,
+                        currentUid = firebaseUser?.uid,
+                        goals = sharedGoals.toList(),
+                        isLoading = isSharedGoalsBusy,
+                        maskMoney = { maskMoney(it) },
+                        onSignInClick = { startGoogleSignIn(navigateHomeOnSuccess = false) },
+                        onRefresh = { refreshSharedGoals() },
+                        onCreateGoal = { gName, gTarget ->
+                            scope.launch {
+                                isSharedGoalsBusy = true
+                                com.financas.convx.data.FirebaseSyncManager.createSharedGoal(
+                                    name = gName,
+                                    targetAmount = gTarget,
+                                    ownerName = settings.userName
+                                ).onSuccess { created ->
+                                    sharedGoals.add(0, created)
+                                    showToast("Meta criada! Código: ${created.code} ✓")
+                                }.onFailure { err ->
+                                    showToast(err.message ?: "Erro ao criar meta")
+                                }
+                                isSharedGoalsBusy = false
+                            }
+                        },
+                        onJoinGoal = { code ->
+                            scope.launch {
+                                isSharedGoalsBusy = true
+                                com.financas.convx.data.FirebaseSyncManager.joinSharedGoal(code)
+                                    .onSuccess { joined ->
+                                        if (sharedGoals.none { it.code == joined.code }) {
+                                            sharedGoals.add(0, joined)
+                                        }
+                                        showToast("Você entrou em \"${joined.name}\" ✓")
+                                    }
+                                    .onFailure { err ->
+                                        showToast(err.message ?: "Código inválido ou não encontrado")
+                                    }
+                                isSharedGoalsBusy = false
+                            }
+                        },
+                        onContribute = { goal, add ->
+                            scope.launch {
+                                isSharedGoalsBusy = true
+                                val newSaved = goal.savedAmount + add
+                                com.financas.convx.data.FirebaseSyncManager.contributeSharedGoal(goal.code, newSaved)
+                                    .onSuccess {
+                                        val idx = sharedGoals.indexOfFirst { it.code == goal.code }
+                                        if (idx >= 0) sharedGoals[idx] = goal.copy(savedAmount = newSaved)
+                                        showToast("Aporte registrado ✓")
+                                    }
+                                    .onFailure {
+                                        showToast("Não foi possível registrar o aporte.")
+                                    }
+                                isSharedGoalsBusy = false
+                            }
+                        },
+                        onDeleteGoal = { goal ->
+                            scope.launch {
+                                isSharedGoalsBusy = true
+                                com.financas.convx.data.FirebaseSyncManager.deleteSharedGoal(goal.code)
+                                    .onSuccess {
+                                        sharedGoals.removeAll { it.code == goal.code }
+                                        showToast("Meta compartilhada removida")
+                                    }
+                                    .onFailure {
+                                        showToast("Apenas o criador pode excluir esta meta.")
+                                    }
+                                isSharedGoalsBusy = false
+                            }
+                        },
+                        onShowToast = { showToast(it) },
+                        onBack = { currentScreen = AppScreen.HOME }
+                    )
                 }
 
                 // FULL-SCREEN: Automação Bancária (Notificações + Extrato OFX/CSV)
@@ -2980,7 +3388,7 @@ fun FinancasApp(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text = text,
         fontSize = 11.5.sp,
@@ -2992,7 +3400,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun StatMiniCard(
+internal fun StatMiniCard(
     label: String,
     value: String,
     accent: Color,
@@ -3310,7 +3718,7 @@ private fun GlassEyeIcon(
 }
 
 @Composable
-private fun EmptyStateCard(title: String, message: String) {
+internal fun EmptyStateCard(title: String, message: String) {
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -3326,7 +3734,7 @@ private fun EmptyStateCard(title: String, message: String) {
 }
 
 @Composable
-private fun GlassTextField(
+internal fun GlassTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,

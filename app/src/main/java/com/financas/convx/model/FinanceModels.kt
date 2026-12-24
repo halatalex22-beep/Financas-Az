@@ -98,6 +98,39 @@ data class SavingsGoal(
     val color: Color
 )
 
+/** Cartão de crédito com ciclo de fatura (fechamento/vencimento) e limite. */
+data class CreditCard(
+    val id: String,
+    val name: String,
+    val wallet: WalletAccount,
+    val closingDay: Int,
+    val dueDay: Int,
+    val limit: Double,
+    val color: Color
+)
+
+/** Gasto dividido com outra pessoa (quem me deve / a quem eu devo). */
+data class SplitDebt(
+    val id: String,
+    val person: String,
+    val description: String,
+    val amount: Double,
+    val theyOweMe: Boolean,
+    val settled: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+/** Caixinha compartilhada no Firestore (/sharedGoals/{code}). */
+data class SharedGoal(
+    val code: String,
+    val name: String,
+    val targetAmount: Double,
+    val savedAmount: Double,
+    val ownerId: String,
+    val ownerName: String,
+    val memberCount: Int
+)
+
 data class CapturedTransaction(
     val id: String,
     val title: String,

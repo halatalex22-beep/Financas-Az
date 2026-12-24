@@ -32,6 +32,7 @@ class FinanceStorage(context: Context) {
 
     private fun refreshWidget() {
         runCatching { com.financas.convx.widget.FinancasWidgetProvider.updateAll(appContext) }
+        runCatching { com.financas.convx.widget.TodayWidgetProvider.updateAll(appContext) }
     }
 
     fun loadSettings(): UserSettings {
@@ -152,7 +153,7 @@ class FinanceStorage(context: Context) {
                 if (e.notes.isNotBlank()) put("notes", e.notes)
             })
         }
-        prefs.edit().putString("entries_json", arr.toString()).apply()
+        writeTracked("entries", "entries_json", arr)
         refreshWidget()
     }
 
@@ -190,7 +191,7 @@ class FinanceStorage(context: Context) {
                 put("wallet", d.wallet.name)
             })
         }
-        prefs.edit().putString("daily_json", arr.toString()).apply()
+        writeTracked("daily", "daily_json", arr)
     }
 
     fun loadInstallments(): List<InstallmentItem> {
@@ -227,7 +228,7 @@ class FinanceStorage(context: Context) {
                 put("color", p.color.toArgb())
             })
         }
-        prefs.edit().putString("installments_json", arr.toString()).apply()
+        writeTracked("installments", "installments_json", arr)
     }
 
     fun loadInvestments(): List<InvestmentItem> {
@@ -262,7 +263,7 @@ class FinanceStorage(context: Context) {
                 put("color", inv.color.toArgb())
             })
         }
-        prefs.edit().putString("investments_json", arr.toString()).apply()
+        writeTracked("investments", "investments_json", arr)
     }
 
     fun loadGoals(): List<SavingsGoal> {
@@ -295,7 +296,7 @@ class FinanceStorage(context: Context) {
                 put("color", g.color.toArgb())
             })
         }
-        prefs.edit().putString("goals_json", arr.toString()).apply()
+        writeTracked("goals", "goals_json", arr)
     }
 
     fun loadCategoryLimits(): Map<Category, Double> {
@@ -330,7 +331,7 @@ class FinanceStorage(context: Context) {
     fun exportAllToJson(): String {
         val root = JSONObject()
         root.put("app", "FinancasAz")
-        root.put("version", "1.6.0")
+        root.put("version", "1.8.0")
         root.put("exportedAt", System.currentTimeMillis())
         root.put("entries", JSONArray(prefs.getString("entries_json", "[]") ?: "[]"))
         root.put("daily", JSONArray(prefs.getString("daily_json", "[]") ?: "[]"))
@@ -338,6 +339,12 @@ class FinanceStorage(context: Context) {
         root.put("investments", JSONArray(prefs.getString("investments_json", "[]") ?: "[]"))
         root.put("goals", JSONArray(prefs.getString("goals_json", "[]") ?: "[]"))
         root.put("categoryLimits", JSONObject(prefs.getString("category_limits_json", "{}") ?: "{}"))
+        root.put("cards", JSONArray(prefs.getString("cards_json", "[]") ?: "[]"))
+        root.put("splits", JSONArray(prefs.getString("splits_json", "[]") ?: "[]"))
+        root.put("syncMeta", JSONObject().apply {
+            put("itemTs", loadJsonObj(KEY_ITEM_TS))
+            put("tombstones", loadJsonObj(KEY_TOMBSTONES))
+        })
         val s = loadSettings()
         root.put("settings", JSONObject().apply {
             put("userName", s.userName)
@@ -369,6 +376,12 @@ class FinanceStorage(context: Context) {
         }
         if (root.has("categoryLimits")) {
             saveCategoryLimits(parseCategoryLimits(root.getJSONObject("categoryLimits").toString()))
+        }
+        if (root.has("cards")) {
+            saveCards(parseCards(root.getJSONArray("cards").toString()))
+        }
+        if (root.has("splits")) {
+            saveSplits(parseSplits(root.getJSONArray("splits").toString()))
         }
         if (root.has("settings")) {
             val so = root.getJSONObject("settings")
@@ -636,5 +649,243 @@ class FinanceStorage(context: Context) {
 
     fun setLastCloudSyncMillis(ts: Long) {
         prefs.edit().putLong("last_cloud_sync_ms", ts).apply()
+    }
+
+    // -------------------------------------------------------------------------
+    // Sincronização inteligente item a item (sem perder alterações entre aparelhos)
+    // -------------------------------------------------------------------------
+
+    private companion object {
+        const val KEY_ITEM_TS = "sync_item_ts_json"
+        const val KEY_TOMBSTONES = "sync_tombstones_json"
+        const val TOMBSTONE_TTL_MS = 120L * 24 * 60 * 60 * 1000
+        val SYNC_COLLECTIONS = listOf(
+            "entries" to "entries_json",
+            "daily" to "daily_json",
+            "installments" to "installments_json",
+            "investments" to "investments_json",
+            "goals" to "goals_json",
+            "cards" to "cards_json",
+            "splits" to "splits_json"
+        )
+    }
+
+    private fun loadJsonObj(key: String): JSONObject =
+        runCatching { JSONObject(prefs.getString(key, "{}") ?: "{}") }.getOrDefault(JSONObject())
+
+    private fun loadJsonArr(key: String): JSONArray =
+        runCatching { JSONArray(prefs.getString(key, "[]") ?: "[]") }.getOrDefault(JSONArray())
+
+    private fun pruneTombstones(tomb: JSONObject): JSONObject {
+        val limit = System.currentTimeMillis() - TOMBSTONE_TTL_MS
+        val out = JSONObject()
+        tomb.keys().forEach { k -> val t = tomb.optLong(k, 0L); if (t >= limit) out.put(k, t) }
+        return out
+    }
+
+    /** Salva uma lista registrando quais itens mudaram/foram apagados (para o merge entre aparelhos). */
+    private fun writeTracked(kind: String, key: String, arr: JSONArray) {
+        val old = loadJsonArr(key)
+        val oldMap = HashMap<String, String>()
+        for (i in 0 until old.length()) {
+            val o = old.optJSONObject(i) ?: continue
+            oldMap[o.optString("id")] = o.toString()
+        }
+        val ts = loadJsonObj(KEY_ITEM_TS)
+        val tomb = loadJsonObj(KEY_TOMBSTONES)
+        val now = System.currentTimeMillis()
+        val newIds = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            newIds.add(id)
+            if (oldMap[id] != o.toString()) {
+                ts.put("$kind:$id", now)
+                tomb.remove("$kind:$id")
+            }
+        }
+        oldMap.keys.forEach { id ->
+            if (id !in newIds) {
+                tomb.put("$kind:$id", now)
+                ts.remove("$kind:$id")
+            }
+        }
+        prefs.edit()
+            .putString(key, arr.toString())
+            .putString(KEY_ITEM_TS, ts.toString())
+            .putString(KEY_TOMBSTONES, pruneTombstones(tomb).toString())
+            .apply()
+        refreshWidget()
+    }
+
+    /**
+     * Junta o backup da nuvem com os dados locais item a item:
+     * - itens novos dos dois lados são mantidos;
+     * - em conflito vence a edição mais recente;
+     * - exclusões são respeitadas (tombstones).
+     * Retorna true se algo mudou localmente.
+     */
+    fun mergeFromRemoteJson(raw: String): Boolean = runCatching {
+        val root = JSONObject(raw)
+        val meta = root.optJSONObject("syncMeta") ?: JSONObject()
+        val remoteTs = meta.optJSONObject("itemTs") ?: JSONObject()
+        val remoteTomb = meta.optJSONObject("tombstones") ?: JSONObject()
+        val localTs = loadJsonObj(KEY_ITEM_TS)
+        val localTomb = loadJsonObj(KEY_TOMBSTONES)
+
+        // Tombstones combinados (vale o mais recente)
+        val tomb = JSONObject(localTomb.toString())
+        remoteTomb.keys().forEach { k ->
+            val rt = remoteTomb.optLong(k, 0L)
+            if (rt > tomb.optLong(k, 0L)) tomb.put(k, rt)
+        }
+        val mergedTs = JSONObject(localTs.toString())
+
+        var changed = false
+        val editor = prefs.edit()
+        SYNC_COLLECTIONS.forEach { (kind, key) ->
+            val localArr = loadJsonArr(key)
+            val remoteArr = root.optJSONArray(kind) ?: JSONArray()
+            val result = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until localArr.length()) {
+                val o = localArr.optJSONObject(i) ?: continue
+                result[o.optString("id")] = o
+            }
+            for (i in 0 until remoteArr.length()) {
+                val ro = remoteArr.optJSONObject(i) ?: continue
+                val id = ro.optString("id")
+                if (id.isBlank()) continue
+                val k = "$kind:$id"
+                val rts = remoteTs.optLong(k, 0L)
+                val lts = localTs.optLong(k, 0L)
+                val local = result[id]
+                if (local == null) {
+                    if (tomb.optLong(k, 0L) < rts || (rts == 0L && !tomb.has(k))) {
+                        result[id] = ro
+                        if (rts > 0L) mergedTs.put(k, rts)
+                    }
+                } else if (rts > lts && local.toString() != ro.toString()) {
+                    result[id] = ro
+                    mergedTs.put(k, rts)
+                }
+            }
+            // Aplica exclusões
+            val toRemove = result.keys.filter { id ->
+                val k = "$kind:$id"
+                tomb.has(k) && tomb.optLong(k, 0L) >= mergedTs.optLong(k, 0L)
+            }
+            toRemove.forEach { id -> result.remove(id); mergedTs.remove("$kind:$id") }
+
+            val out = JSONArray()
+            result.values.forEach { out.put(it) }
+            if (out.toString() != localArr.toString()) {
+                changed = true
+                editor.putString(key, out.toString())
+            }
+        }
+        editor.putString(KEY_ITEM_TS, mergedTs.toString())
+        editor.putString(KEY_TOMBSTONES, pruneTombstones(tomb).toString())
+        editor.apply()
+        if (changed) refreshWidget()
+        changed
+    }.getOrDefault(false)
+
+    // -------------------------------------------------------------------------
+    // Cartões de crédito (faturas)
+    // -------------------------------------------------------------------------
+
+    fun loadCards(): List<CreditCard> = parseCards(prefs.getString("cards_json", "[]") ?: "[]")
+
+    private fun parseCards(raw: String): List<CreditCard> = runCatching {
+        val arr = JSONArray(raw)
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            CreditCard(
+                id = o.getString("id"),
+                name = o.optString("name", "Cartão"),
+                wallet = WalletAccount.entries.firstOrNull { it.name == o.optString("wallet") } ?: WalletAccount.CARTAO,
+                closingDay = o.optInt("closingDay", 1).coerceIn(1, 31),
+                dueDay = o.optInt("dueDay", 10).coerceIn(1, 31),
+                limit = o.optDouble("limit", 0.0),
+                color = Color(o.optInt("color", Color(0xFF6366F1).toArgb()))
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveCards(list: List<CreditCard>) {
+        val arr = JSONArray()
+        list.forEach { c ->
+            arr.put(JSONObject().apply {
+                put("id", c.id)
+                put("name", c.name)
+                put("wallet", c.wallet.name)
+                put("closingDay", c.closingDay)
+                put("dueDay", c.dueDay)
+                put("limit", c.limit)
+                put("color", c.color.toArgb())
+            })
+        }
+        writeTracked("cards", "cards_json", arr)
+    }
+
+    // -------------------------------------------------------------------------
+    // Divisão de gastos
+    // -------------------------------------------------------------------------
+
+    fun loadSplits(): List<SplitDebt> = parseSplits(prefs.getString("splits_json", "[]") ?: "[]")
+
+    private fun parseSplits(raw: String): List<SplitDebt> = runCatching {
+        val arr = JSONArray(raw)
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            SplitDebt(
+                id = o.getString("id"),
+                person = o.optString("person", "Pessoa"),
+                description = o.optString("description", ""),
+                amount = o.optDouble("amount", 0.0),
+                theyOweMe = o.optBoolean("theyOweMe", true),
+                settled = o.optBoolean("settled", false),
+                createdAt = o.optLong("createdAt", System.currentTimeMillis())
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveSplits(list: List<SplitDebt>) {
+        val arr = JSONArray()
+        list.forEach { d ->
+            arr.put(JSONObject().apply {
+                put("id", d.id)
+                put("person", d.person)
+                put("description", d.description)
+                put("amount", d.amount)
+                put("theyOweMe", d.theyOweMe)
+                put("settled", d.settled)
+                put("createdAt", d.createdAt)
+            })
+        }
+        writeTracked("splits", "splits_json", arr)
+    }
+
+    // -------------------------------------------------------------------------
+    // Assinaturas: valores já vistos (para avisar mudança de preço só uma vez)
+    // -------------------------------------------------------------------------
+
+    fun getDismissedPriceAlerts(): Set<String> =
+        prefs.getStringSet("dismissed_price_alerts", emptySet()) ?: emptySet()
+
+    fun dismissPriceAlert(key: String) {
+        val cur = getDismissedPriceAlerts().toMutableSet()
+        cur.add(key)
+        prefs.edit().putStringSet("dismissed_price_alerts", cur).apply()
+    }
+
+    // -------------------------------------------------------------------------
+    // Atualizações do app
+    // -------------------------------------------------------------------------
+
+    fun getLastUpdateCheck(): Long = prefs.getLong("last_update_check_ms", 0L)
+
+    fun setLastUpdateCheck(ts: Long) {
+        prefs.edit().putLong("last_update_check_ms", ts).apply()
     }
 }

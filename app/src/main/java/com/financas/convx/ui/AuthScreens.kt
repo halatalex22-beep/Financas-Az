@@ -332,7 +332,7 @@ fun WelcomeScreen(
                 }
 
                 LiquidGlassButton(
-                    onClick = if (hasExistingAccount) onGoToLogin else onGoToRegister,
+                    onClick = onContinueGuest,
                     backdrop = heroBackdrop,
                     isActive = false,
                     modifier = Modifier
@@ -341,23 +341,12 @@ fun WelcomeScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp)
                 ) {
                     Text(
-                        text = if (hasExistingAccount) "Entrar com e-mail local" else "Criar conta local",
+                        text = "Continuar sem login",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = ConvxColors.TextPrimary
                     )
                 }
-
-                Text(
-                    text = "Continuar sem login",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = ConvxColors.TextMuted,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onContinueGuest)
-                        .padding(horizontal = 18.dp, vertical = 8.dp)
-                )
             }
         }
     }

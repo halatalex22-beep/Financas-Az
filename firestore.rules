@@ -13,6 +13,16 @@ rules_version = '2';
 //     payloadJson: string (required, size 2..500000)
 //     schemaVersion: int (required, 1..100)
 //     updatedAt: timestamp (required)
+// - Collection /sharedGoals/{goalCode} (SharedGoal, goalCode matches ^[A-Z0-9]{6,12}$):
+//     code: string (required, immutable, == goalCode, 6..12 uppercase alphanumeric)
+//     name: string (required, size 1..100)
+//     targetAmount: number (required, > 0, <= 1000000000)
+//     savedAmount: number (required, >= 0, <= 1000000000)
+//     ownerId: string (required, immutable, size 1..128)
+//     ownerName: string (required, immutable, size 1..120)
+//     memberIds: list of strings (required, size 1..20)
+//     createdAt: timestamp (required, immutable)
+//     updatedAt: timestamp (required)
 //
 // Access Matrix:
 // - /users/{userId}:
@@ -23,6 +33,15 @@ rules_version = '2';
 //     get, list, delete: owner only (request.auth.uid == userId)
 //     create: owner only, snapshotId == 'latest', uid == userId, valid FinanceSnapshot schema
 //     update: owner only, snapshotId == 'latest', valid FinanceSnapshot schema, uid immutable
+// - /sharedGoals/{goalCode}:
+//     get: any authenticated user (join-by-invite-code lookup; contains no PII)
+//     list: authenticated members only (request.auth.uid in resource.data.memberIds)
+//     create: authenticated user, ownerId == uid, memberIds == [uid], valid SharedGoal schema
+//     update:
+//       - self-join: authenticated non-member appending only their own uid to memberIds + updatedAt
+//       - member contribution: authenticated member updating only savedAmount + updatedAt
+//       - owner edit: owner updating only name, targetAmount, savedAmount, updatedAt
+//     delete: owner only (resource.data.ownerId == request.auth.uid)
 // - All other paths: denied by default.
 
 service cloud.firestore {
@@ -83,6 +102,34 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSharedGoal(data, goalCode) {
+      return goalCode.matches("^[A-Z0-9]{6,12}$")
+        && data.keys().hasAll(['code', 'name', 'targetAmount', 'savedAmount', 'ownerId', 'ownerName', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'targetAmount', 'savedAmount', 'ownerId', 'ownerName', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.code is string
+        && data.code == goalCode
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && data.targetAmount is number
+        && data.targetAmount > 0
+        && data.targetAmount <= 1000000000
+        && data.savedAmount is number
+        && data.savedAmount >= 0
+        && data.savedAmount <= 1000000000
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 120
+        && data.memberIds is list
+        && data.memberIds.size() >= 1
+        && data.memberIds.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get, list, delete: if isOwner(userId);
       allow create: if isOwner(userId)
@@ -103,6 +150,36 @@ service cloud.firestore {
           && isValidFinanceSnapshot(request.resource.data, userId)
           && areImmutableFieldsUnchanged(['uid']);
       }
+    }
+
+    match /sharedGoals/{goalCode} {
+      allow get: if isAuthenticated();
+      allow list: if isAuthenticated()
+        && request.auth.uid in resource.data.memberIds;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && isValidSharedGoal(request.resource.data, goalCode);
+      allow update: if isAuthenticated()
+        && isValidSharedGoal(request.resource.data, goalCode)
+        && areImmutableFieldsUnchanged(['code', 'ownerId', 'ownerName', 'createdAt'])
+        && (
+          // 1. Self-join via invite code (only appends caller's own UID)
+          (!(request.auth.uid in resource.data.memberIds)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+            && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+            && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().union([request.auth.uid].toSet()))
+          ||
+          // 2. Member contribution (savedAmount + updatedAt only)
+          ((request.auth.uid in resource.data.memberIds)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['savedAmount', 'updatedAt']))
+          ||
+          // 3. Owner edits goal details
+          (resource.data.ownerId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'targetAmount', 'savedAmount', 'updatedAt']))
+        );
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
     }
   }
 }

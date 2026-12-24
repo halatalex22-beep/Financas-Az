@@ -40,7 +40,7 @@
     },
     "FinanceSnapshot": {
       "title": "FinanceSnapshot",
-      "description": "Encrypted/serialized JSON backup of the user's personal finance state (budgets, daily expenses, installments, investments, wallets, savings goals, categories, settings).",
+      "description": "Serialized JSON backup of the user's personal finance state (budgets, daily expenses, installments, investments, wallets, savings goals, credit cards, splits, sync metadata, categories, settings).",
       "type": "object",
       "properties": {
         "uid": {
@@ -50,7 +50,7 @@
         },
         "payloadJson": {
           "type": "string",
-          "description": "JSON string exported by FinanceStorage.exportBackupJson().",
+          "description": "JSON string exported by FinanceStorage.exportAllToJson().",
           "maxLength": 500000
         },
         "schemaVersion": {
@@ -64,6 +64,57 @@
         }
       },
       "required": ["uid", "payloadJson", "schemaVersion", "updatedAt"]
+    },
+    "SharedGoal": {
+      "title": "SharedGoal",
+      "description": "Collaborative savings goal shared via a random 8-character invite code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Random uppercase alphanumeric invite code matching document ID (immutable).",
+          "maxLength": 12
+        },
+        "name": {
+          "type": "string",
+          "description": "Shared goal title.",
+          "maxLength": 100
+        },
+        "targetAmount": {
+          "type": "number",
+          "description": "Target amount (> 0)."
+        },
+        "savedAmount": {
+          "type": "number",
+          "description": "Current accumulated amount (>= 0)."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Creator Firebase Auth UID (immutable).",
+          "maxLength": 128
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Creator display name (immutable).",
+          "maxLength": 120
+        },
+        "memberIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of participant Firebase Auth UIDs (1..20)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": ["code", "name", "targetAmount", "savedAmount", "ownerId", "ownerName", "memberIds", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -74,6 +125,10 @@
     "/users/{userId}/snapshots/{snapshotId}": {
       "schema": "FinanceSnapshot",
       "description": "Owner-only personal finance cloud sync snapshot (document ID: latest)."
+    },
+    "/sharedGoals/{goalCode}": {
+      "schema": "SharedGoal",
+      "description": "Collaborative savings goal joined by secret invite code; list restricted to members, delete restricted to owner."
     }
   }
 }
