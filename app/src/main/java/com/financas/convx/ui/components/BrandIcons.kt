@@ -112,78 +112,62 @@ fun detectBrand(title: String, fallbackCategory: Category? = null): BrandKind {
 }
 
 /**
- * Badge com ícone SVG/vetorial da marca ou categoria em estilo vidro translúcido.
+ * Ícone SVG/vetorial limpo da marca ou categoria (sem caixinha/badge em volta).
  */
 @Composable
 fun ServiceIconBadge(
     title: String,
     category: Category? = null,
-    size: Dp = 40.dp,
+    size: Dp = 32.dp,
     modifier: Modifier = Modifier
 ) {
     val brand = detectBrand(title, category)
     val accent = if (brand == BrandKind.GENERIC && category != null) category.color else brand.accent
-    val bgTint = if (brand == BrandKind.GENERIC && category != null) category.color else brand.bg
-    val shape = RoundedCornerShape(13.dp)
+    val iconSize = size * 0.82f
 
     Box(
-        modifier = modifier
-            .size(size)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        bgTint.copy(alpha = 0.26f),
-                        bgTint.copy(alpha = 0.12f)
-                    )
-                )
-            )
-            .border(
-                width = 0.9.dp,
-                color = accent.copy(alpha = 0.36f),
-                shape = shape
-            ),
+        modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
         when (brand) {
-            BrandKind.SPOTIFY -> SpotifyVector(color = brand.accent, modifier = Modifier.size(size * 0.56f))
-            BrandKind.YOUTUBE -> YouTubeVector(color = brand.accent, modifier = Modifier.size(size * 0.58f))
+            BrandKind.SPOTIFY -> SpotifyVector(modifier = Modifier.size(iconSize))
+            BrandKind.YOUTUBE -> YouTubeVector(color = brand.accent, modifier = Modifier.size(iconSize))
             BrandKind.NETFLIX -> BrandMonogram("N", brand.accent, size)
             BrandKind.DISNEY -> BrandMonogram("D+", Color(0xFF60A5FA), size)
-            BrandKind.PRIME -> PrimeVector(color = brand.accent, modifier = Modifier.size(size * 0.56f))
-            BrandKind.APPLE -> AppleVector(color = Color.White, modifier = Modifier.size(size * 0.52f))
+            BrandKind.PRIME -> PrimeVector(color = brand.accent, modifier = Modifier.size(iconSize))
+            BrandKind.APPLE -> AppleVector(color = Color.White, modifier = Modifier.size(iconSize * 0.92f))
             BrandKind.MAX -> BrandMonogram("M", Color(0xFF60A5FA), size)
-            BrandKind.TWITCH -> TwitchVector(color = brand.accent, modifier = Modifier.size(size * 0.54f))
+            BrandKind.TWITCH -> TwitchVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.92f))
             BrandKind.UBER -> BrandMonogram("U", Color.White, size)
             BrandKind.NINETY_NINE -> BrandMonogram("99", brand.accent, size)
-            BrandKind.IFOOD -> IfoodVector(color = brand.accent, modifier = Modifier.size(size * 0.56f))
+            BrandKind.IFOOD -> IfoodVector(color = brand.accent, modifier = Modifier.size(iconSize))
             BrandKind.NUBANK -> BrandMonogram("Nu", Color(0xFFC084FC), size)
             BrandKind.INTER -> BrandMonogram("in", brand.accent, size)
             BrandKind.ITAU -> BrandMonogram("it", brand.accent, size)
             BrandKind.MERCADO_PAGO -> BrandMonogram("MP", brand.accent, size)
             BrandKind.PICPAY -> BrandMonogram("P", brand.accent, size)
             BrandKind.SHOPEE -> BrandMonogram("S", brand.accent, size)
-            BrandKind.STEAM -> SteamVector(color = brand.accent, modifier = Modifier.size(size * 0.54f))
+            BrandKind.STEAM -> SteamVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.92f))
             BrandKind.PLAYSTATION -> BrandMonogram("PS", Color(0xFF60A5FA), size)
-            BrandKind.XBOX -> XboxVector(color = brand.accent, modifier = Modifier.size(size * 0.54f))
-            BrandKind.OPENAI -> OpenAiVector(color = brand.accent, modifier = Modifier.size(size * 0.54f))
+            BrandKind.XBOX -> XboxVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.94f))
+            BrandKind.OPENAI -> OpenAiVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.92f))
             BrandKind.GOOGLE -> BrandMonogram("G", brand.accent, size)
-            BrandKind.FUEL -> FuelVector(color = brand.accent, modifier = Modifier.size(size * 0.52f))
-            BrandKind.ENERGY -> BoltVector(color = brand.accent, modifier = Modifier.size(size * 0.52f))
-            BrandKind.WATER -> DropVector(color = brand.accent, modifier = Modifier.size(size * 0.50f))
-            BrandKind.INTERNET -> WifiVector(color = brand.accent, modifier = Modifier.size(size * 0.54f))
-            BrandKind.GYM -> HeartVector(color = brand.accent, modifier = Modifier.size(size * 0.52f))
-            BrandKind.SALARY -> DollarVector(color = brand.accent, modifier = Modifier.size(size * 0.54f))
-            BrandKind.HOME -> HomeVector(color = brand.accent, modifier = Modifier.size(size * 0.52f))
-            BrandKind.GROCERY -> BagVector(color = brand.accent, modifier = Modifier.size(size * 0.52f))
-            BrandKind.GENERIC -> TagVector(color = accent, modifier = Modifier.size(size * 0.50f))
+            BrandKind.FUEL -> FuelVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.90f))
+            BrandKind.ENERGY -> BoltVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.90f))
+            BrandKind.WATER -> DropVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.88f))
+            BrandKind.INTERNET -> WifiVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.92f))
+            BrandKind.GYM -> HeartVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.90f))
+            BrandKind.SALARY -> DollarVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.92f))
+            BrandKind.HOME -> HomeVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.90f))
+            BrandKind.GROCERY -> BagVector(color = brand.accent, modifier = Modifier.size(iconSize * 0.90f))
+            BrandKind.GENERIC -> TagVector(color = accent, modifier = Modifier.size(iconSize * 0.88f))
         }
     }
 }
 
 @Composable
 private fun BrandMonogram(text: String, color: Color, badgeSize: Dp) {
-    val sp = if (text.length == 1) (badgeSize.value * 0.44f).sp else (badgeSize.value * 0.34f).sp
+    val sp = if (text.length == 1) (badgeSize.value * 0.60f).sp else (badgeSize.value * 0.46f).sp
     Text(
         text = text,
         fontSize = sp,
@@ -194,25 +178,40 @@ private fun BrandMonogram(text: String, color: Color, badgeSize: Dp) {
 }
 
 @Composable
-private fun SpotifyVector(color: Color, modifier: Modifier) {
+private fun SpotifyVector(modifier: Modifier) {
     Canvas(modifier) {
-        val w = size.width; val h = size.height
-        // 3 ondas características do Spotify
-        val s1 = Stroke(width = h * 0.13f, cap = StrokeCap.Round)
-        val s2 = Stroke(width = h * 0.11f, cap = StrokeCap.Round)
-        val s3 = Stroke(width = h * 0.095f, cap = StrokeCap.Round)
+        val w = size.width
+        val h = size.height
+        val radius = size.minDimension / 2f
+        val center = Offset(w / 2f, h / 2f)
+
+        // Círculo verde oficial do Spotify
+        drawCircle(
+            color = Color(0xFF1DB954),
+            radius = radius,
+            center = center
+        )
+
+        // 3 ondas características levemente inclinadas para cima à esquerda
+        val waveColor = Color(0xFF0A0C10)
+        val s1 = Stroke(width = h * 0.095f, cap = StrokeCap.Round)
+        val s2 = Stroke(width = h * 0.082f, cap = StrokeCap.Round)
+        val s3 = Stroke(width = h * 0.072f, cap = StrokeCap.Round)
+
         drawPath(Path().apply {
-            moveTo(w * 0.12f, h * 0.30f)
-            quadraticTo(w * 0.52f, h * 0.16f, w * 0.88f, h * 0.36f)
-        }, color, style = s1)
+            moveTo(w * 0.22f, h * 0.37f)
+            quadraticTo(w * 0.52f, h * 0.26f, w * 0.80f, h * 0.43f)
+        }, waveColor, style = s1)
+
         drawPath(Path().apply {
-            moveTo(w * 0.18f, h * 0.52f)
-            quadraticTo(w * 0.52f, h * 0.40f, w * 0.82f, h * 0.58f)
-        }, color, style = s2)
+            moveTo(w * 0.26f, h * 0.53f)
+            quadraticTo(w * 0.52f, h * 0.44f, w * 0.75f, h * 0.58f)
+        }, waveColor, style = s2)
+
         drawPath(Path().apply {
-            moveTo(w * 0.24f, h * 0.74f)
-            quadraticTo(w * 0.50f, h * 0.65f, w * 0.76f, h * 0.78f)
-        }, color, style = s3)
+            moveTo(w * 0.30f, h * 0.68f)
+            quadraticTo(w * 0.51f, h * 0.61f, w * 0.70f, h * 0.72f)
+        }, waveColor, style = s3)
     }
 }
 
